@@ -1,146 +1,258 @@
-# SitePulse AI 2.0
+<div align="center">
 
-**“See Problems Before They Become Incidents.”**
+# ⚡ SitePulse AI 2.0
 
-An AI-powered autonomous infrastructure reliability and observability SaaS platform that detects, predicts, diagnoses, and helps resolve infrastructure failures before they impact users.
+### *"See Problems Before They Become Incidents."*
 
-- **Repository:** https://github.com/siddheshpanditt/SitePulse-AI
-- **Live Render Deployment:** https://sitepulse-ai-5i4k.onrender.com
-- **Stack:** Python 3.11+ · Flask · Flask-SocketIO · GeventWebSocket · MongoDB Atlas (+ automatic Local JSON fallback) · Scikit-learn · OpenTelemetry · Docker SDK · Redis / Celery (optional worker scaling) · Chart.js
+**AI-Powered Autonomous Infrastructure Observability & Reliability SaaS Platform**
 
----
+[![Live Demo](https://img.shields.io/badge/Live%20Platform-Render%202.0-10B981?style=for-the-badge&logo=render&logoColor=white)](https://sitepulse-ai-5i4k.onrender.com)
+[![GitHub CI](https://img.shields.io/github/actions/workflow/status/siddheshpanditt/SitePulse-AI/ci.yml?branch=main&style=for-the-badge&label=CI%20Pytest)](https://github.com/siddheshpanditt/SitePulse-AI/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](requirements.txt)
+[![MongoDB Atlas](https://img.shields.io/badge/MongoDB-Atlas%20%2B%20JSON%20Fallback-47A248?style=for-the-badge&logo=mongodb&logoColor=white)](backend/mongodb_client.py)
+[![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Tracing-425CC7?style=for-the-badge&logo=opentelemetry&logoColor=white)](backend/telemetry_otel.py)
+[![Scikit-Learn](https://img.shields.io/badge/ML-Isolation%20Forest-F7931E?style=for-the-badge&logo=scikit-learn&logoColor=white)](backend/anomaly_detector.py)
 
-## Core Capabilities
+<p align="center">
+  <a href="https://sitepulse-ai-5i4k.onrender.com"><strong>🌐 Live App</strong></a> •
+  <a href="#-system-architecture"><strong>🏗️ Architecture</strong></a> •
+  <a href="#-16-observability-modules"><strong>🧩 16 Modules</strong></a> •
+  <a href="#-security--self-healing"><strong>🛡️ Security</strong></a> •
+  <a href="#-quick-start"><strong>🚀 Quick Start</strong></a> •
+  <a href="docs/API_DOCUMENTATION.md"><strong>📡 API Docs</strong></a>
+</p>
 
-1. **Advanced Monitoring Engine & API Testing (`backend/url_monitor.py`, `backend/api_tester.py`)**
-   - HTTP/HTTPS endpoint checks with P50 / P95 / P99 latency percentiles, expected HTTP status codes, keyword checks, DNS resolution tracking, TCP port reachability, SSL certificate expiration countdowns, and maintenance windows.
-   - Multi-method API Testing Engine supporting `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, custom headers, query params, JSON bodies, Bearer/API key auth, and response assertions.
-2. **Docker Container Monitoring (`backend/docker_monitor.py`)**
-   - Real-time container stats via Docker SDK for Python (`cpu_percent`, `memory_mb`, network I/O, restarts, crash detection, and gated container log inspection).
-3. **Scikit-Learn Isolation Forest Anomaly Detection (`backend/anomaly_detector.py`)**
-   - Multivariate anomaly detection across 6 live features (`cpu`, `memory`, `disk`, `network_speed`, `latency`, `failure_rate`) with explicit `insufficient_data` reporting until baseline sample requirements (20 samples) are met.
-4. **Calibrated AI Failure Prediction (`backend/ai_predictor.py`)**
-   - Sliding-window trend regression separating statistical risk scores (`0–100`) from logistic-calibrated failure probabilities (`0–98%`), confidence scoring, contributing factors, and risk timelines.
-5. **AI Log Intelligence & Infrastructure Copilot (`backend/log_intelligence.py`, `backend/ai_copilot.py`)**
-   - Centralized log ingestion, severity classification, stack-trace error grouping, secret redaction (`redact_secrets`), optional LLM integration (`LLM_API_KEY`), and a grounded conversational SRE Copilot backed by real telemetry tools.
-6. **Allowlisted Autonomous Self-Healing (`backend/enhanced_self_healing.py`)**
-   - 10-step controlled workflow (detect → analyze → root cause → strategy → validate allowlist → human approval gate → execute → verify → rollback → audit). Never runs arbitrary shell commands; includes cooldowns and an emergency kill switch.
-7. **Distributed Global Monitoring & OpenTelemetry (`backend/distributed_monitor.py`, `backend/telemetry_otel.py`)**
-   - Regional latency & availability comparisons across India (`ap-south-1`), USA (`us-east-1`), Europe (`eu-central-1`), and Singapore (`ap-southeast-1`), plus OpenTelemetry spans and service dependency edge metrics.
-8. **Multi-Tenant SaaS, RBAC, Billing Plans & Security (`backend/tenant_manager.py`, `backend/security.py`, `backend/api_v2.py`)**
-   - Organizations, projects, invitations, `owner > admin > developer > viewer` RBAC, SHA-256 scoped API keys, `FREE` / `PRO` / `BUSINESS` / `ENTERPRISE` quota enforcement, SLA analytics (MTTD/MTTR/Error Budget), Deployment regression tracking, per-org Public Status Pages (`/status/<org_slug>`), and strict SSRF + DNS-rebinding defenses.
+</div>
 
 ---
 
-## Quick Start
+> [!IMPORTANT]
+> **What Makes SitePulse AI 2.0 Different?**
+> Instead of static mockups or shell-unsafe scripts, SitePulse AI unifies **16 real operational consoles** behind a **multi-tenant RBAC control plane**, **SSRF + DNS-rebinding defenses**, **Scikit-learn Isolation Forest** anomaly detection, **logistic-calibrated failure prediction**, **OpenTelemetry tracing**, and an **allowlisted 10-step self-healing pipeline** with human approval gates and an emergency kill switch.
+
+---
+
+## 🏗️ System Architecture
+
+```mermaid
+flowchart TB
+    subgraph Clients["1. Web UI & Public Status Pages"]
+        LP["Landing Page (/)"]
+        AUTH["Auth / Onboarding (/login)"]
+        DASH["16-Module SaaS Console (/dashboard)"]
+        STAT["Per-Tenant Status Page (/status/&lt;org_slug&gt;)"]
+    end
+
+    subgraph ControlPlane["2. Flask + Gunicorn Gevent Control Plane"]
+        API["Flask REST + /api/v2 Blueprint + Socket.IO"]
+        TENANT["Tenant Isolation (org_id) · RBAC · Quotas"]
+        SEC["SSRF & DNS Rebind Guard · Rate Limiter · CSP"]
+        OTEL["OpenTelemetry HTTP & Dependency Tracer"]
+    end
+
+    subgraph Workers["3. Probing, Containers & Background Tasks"]
+        HTTP["URL Monitor (HTTP/SSL/Port/P99)"]
+        APIT["API Testing Engine (GET..DELETE + JSON Assertions)"]
+        DOCK["Docker SDK Container Monitor"]
+        DIST["Distributed Multi-Region Probes (IN/US/EU/SG)"]
+        QUEUE["Celery + Redis Worker (Gevent Fallback)"]
+    end
+
+    subgraph Intelligence["4. AI Engines & Controlled Recovery"]
+        IF["Isolation Forest Anomaly Engine (6 Features)"]
+        PRED["Calibrated Failure Predictor (Score vs Prob)"]
+        LOGS["Log Clustering & Grounded AI Copilot"]
+        HEAL["10-Step Allowlisted Self-Healer + Kill Switch"]
+    end
+
+    subgraph Storage["5. Persistence & Alert Delivery"]
+        MDB[("MongoDB Atlas (Indexed Tenant Collections)")]
+        JSON[("Automatic Local JSON Fallback (DATA_DIR)")]
+        ALERTS["Email · Telegram · Slack · Discord · Webhooks"]
+    end
+
+    Clients <-->|"HTTPS / WebSockets"| API
+    API --> TENANT --> SEC
+    API --> OTEL
+    API --> Workers
+    Workers --> Intelligence
+    API --> Storage
+    Intelligence --> Storage
+    HEAL --> ALERTS
+```
+
+---
+
+## 🛡️ Security & Self-Healing
+
+### Multi-Tenant Isolation & SSRF Request Flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Engineering User
+    participant API as Flask + api_v2 Blueprint
+    participant Auth as Tenant Context (JWT / X-API-Key)
+    participant SSRF as SSRF & DNS Rebind Guard
+    participant Store as MongoDB Atlas / Local JSON
+
+    User->>API: POST /api/v2/api-tests (X-Organization-Id)
+    API->>Auth: Verify JWT or SHA-256 API Key + Membership
+    alt Non-member org access
+        Auth-->>User: 403 Forbidden (Cross-Tenant Denied)
+    else Authorized (role >= developer & within quota)
+        API->>SSRF: validate_safe_url() + revalidate_dns_before_connect()
+        alt Localhost / 169.254.169.254 / Private CIDR / Non-HTTP
+            SSRF-->>User: 400 Blocked Restricted Target
+        else Verified Public Target
+            API->>Store: Persist & execute scoped by org_id
+            Store-->>User: 200 OK (Latency, Status, Assertions)
+        end
+    end
+```
+
+### 10-Step Allowlisted Autonomous Self-Healing Workflow
+
+```mermaid
+flowchart LR
+    S1["1. Detect Failure"] --> S2["2. Analyze Telemetry"]
+    S2 --> S3["3. Root Cause"]
+    S3 --> S4["4. Repair Strategy"]
+    S4 --> S5{"5. Allowlisted &<br/>Cooldown OK?"}
+    S5 -- No / Kill Switch --> ABORT["Blocked & Audited"]
+    S5 -- Yes --> S6{"6. Destructive or<br/>Approval Gate?"}
+    S6 -- Yes --> WAIT["pending_approval<br/>(Admin Gate)"]
+    WAIT -- Approved --> S7["7. Execute Safe Action"]
+    S6 -- Auto-Safe --> S7
+    S7 --> S8{"8. Verify<br/>Recovery"}
+    S8 -- Pass --> S10["10. Record Tenant Audit"]
+    S8 -- Fail --> S9["9. Auto Rollback & Escalate"] --> S10
+```
+
+---
+
+## 🧩 16 Observability Modules
+
+| # | Module | Backend Engine | Capabilities |
+| :-: | :--- | :--- | :--- |
+| **1** | **Overview** | [`backend/app.py`](backend/app.py) | Live KPI cards, WebSocket telemetry charts, uptime & AI risk summary |
+| **2** | **Monitors** | [`backend/url_monitor.py`](backend/url_monitor.py) | HTTP/HTTPS probes, `P50`/`P95`/`P99`, SSL expiry, keyword & maintenance mode |
+| **3** | **API Testing** | [`backend/api_tester.py`](backend/api_tester.py) | `GET/POST/PUT/PATCH/DELETE`, headers, query params, bodies, JSON assertions |
+| **4** | **Infrastructure & SLA** | [`backend/sla_analytics.py`](backend/sla_analytics.py) | Host CPU/RAM/Disk/Net, `99%–99.99%` error budgets, MTTD & MTTR |
+| **5** | **Docker Monitoring** | [`backend/docker_monitor.py`](backend/docker_monitor.py) | Container CPU/RAM/net/restarts telemetry & guarded log inspection |
+| **6** | **Logs Explorer** | [`backend/log_intelligence.py`](backend/log_intelligence.py) | Log ingestion, severity classifier, error clustering, AI explanations |
+| **7** | **AI Insights** | [`backend/anomaly_detector.py`](backend/anomaly_detector.py)<br/>[`backend/ai_predictor.py`](backend/ai_predictor.py) | Scikit-learn `IsolationForest` + statistical risk vs calibrated probability |
+| **8** | **AI Copilot** | [`backend/ai_copilot.py`](backend/ai_copilot.py) | Telemetry-grounded SRE Q&A with secret redaction & tool transparency |
+| **9** | **Incidents** | [`backend/incident_store.py`](backend/incident_store.py) | Deduplication, ack, assign, comments, postmortems & notification rules |
+| **10** | **Self-Healing** | [`backend/enhanced_self_healing.py`](backend/enhanced_self_healing.py) | Allowlisted playbooks, approvals, rollback, cooldowns & kill switch |
+| **11** | **Distributed Monitoring** | [`backend/distributed_monitor.py`](backend/distributed_monitor.py) | Global regional probe comparison (`India`, `USA`, `Europe`, `Singapore`) |
+| **12** | **OpenTelemetry** | [`backend/telemetry_otel.py`](backend/telemetry_otel.py) | OTel SDK span exporter, trace inspector & service dependency graph |
+| **13** | **Deployments** | [`backend/deployment_tracker.py`](backend/deployment_tracker.py) | Release tracking, pre/post latency & error deltas, regression flags |
+| **14** | **Reports** | [`backend/report_store.py`](backend/report_store.py) | Automated daily/weekly uptime summaries with JSON & CSV export |
+| **15** | **Team & Organization** | [`backend/tenant_manager.py`](backend/tenant_manager.py) | Multi-org workspaces, projects, RBAC roles, scoped API keys, billing plans |
+| **16** | **Settings** | [`backend/notification_service.py`](backend/notification_service.py) | SMTP Email, Telegram, Slack/Discord/Webhooks, DB & worker status |
+
+---
+
+## 💳 SaaS Plan Quotas (`tenant_manager.py`)
+
+| Tier | Monitors | API Tests | Members | Projects | Retention | Key Highlights |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **FREE** (`$0/mo`) | 5 | 5 | 2 | 2 | 7 days | Uptime monitoring, Public Status Page, Email & Webhook alerts |
+| **PRO** (`$29/mo`) | 25 | 25 | 10 | 5 | 30 days | Log Intelligence, Docker telemetry, AI Insights & Copilot, OTel |
+| **BUSINESS** (`$99/mo`) | 100 | 100 | 50 | 20 | 90 days | Distributed regional probes, full team collaboration, Self-Healing |
+| **ENTERPRISE** | 1,000 | 1,000 | 500 | 100 | 365 days | Extended audit logs, high quotas, custom integrations |
+
+---
+
+## 🚀 Quick Start
 
 ```bash
+# 1. Clone & enter repository
 git clone https://github.com/siddheshpanditt/SitePulse-AI.git
 cd SitePulse-AI
+
+# 2. Setup virtual environment & install dependencies
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements-dev.txt
+
+# 3. Configure environment variables
 cp .env.example .env
+
+# 4. Run locally (uses local JSON fallback if MONGODB_URI is blank)
 python app.py
 ```
 
-Open:
-- **Landing Page:** http://localhost:5000/
-- **Login / Sign Up:** http://localhost:5000/login
-- **SaaS Dashboard (16 Modules):** http://localhost:5000/dashboard
-- **Public Status Page:** http://localhost:5000/status-page
-- **Health Check:** http://localhost:5000/health
+Open in browser:
+- **Landing Page:** `http://localhost:5000/`
+- **Sign In / Sign Up:** `http://localhost:5000/login`
+- **16-Module Console:** `http://localhost:5000/dashboard`
+- **Public Status Page:** `http://localhost:5000/status-page`
+- **Health JSON:** `http://localhost:5000/health`
 
-Run tests:
+<details>
+<summary><strong>Production Commands (Gunicorn GeventWebSocket + Optional Celery Worker)</strong></summary>
+
+```bash
+# Web & WebSocket Server (used by Render & Procfile)
+gunicorn -c gunicorn.conf.py -k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 --bind 0.0.0.0:$PORT --timeout 120 app:app
+
+# Optional Distributed Worker (when REDIS_URL / CELERY_BROKER_URL are set)
+celery -A worker.celery_app worker --beat --loglevel=info
+```
+
+</details>
+
+---
+
+## 🧪 Automated Testing & CI
+
+Tests run hermetically with isolated temporary `DATA_DIR` storage via [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
+
 ```bash
 pytest -v
 ```
 
----
-
-## Architecture Overview
-
-```
-+-------------------------------------------------------------------------+
-|                     SitePulse AI 2.0 Web UI & Clients                   |
-|   Landing (/) · Auth (/login) · 16-Module Console (/dashboard) ·        |
-|   Per-Tenant Status Page (/status/<org_slug>) · Socket.IO Live Stream   |
-+------------------------------------+------------------------------------+
-                                     |
-                                     v
-+-------------------------------------------------------------------------+
-|               Flask + Flask-SocketIO + Gunicorn Gevent Worker           |
-|  - Security Middleware (SSRF/DNS Validator, Rate Limiter, CSP Headers)  |
-|  - Multi-Tenant JWT / Scoped API Key Auth + RBAC + Plan Quotas          |
-|  - API v1 Compatibility + /api/v2/* Blueprint                           |
-|  - OpenTelemetry Span Instrumentation                                   |
-+-------+-------------------------+-------------------------+-------------+
-        |                         |                         |
-        v                         v                         v
-+---------------+        +------------------+      +----------------------+
-| AI & ML Core  |        | Monitoring Mesh  |      | Recovery & Alerts    |
-| - Isolation   |        | - HTTP/SSL/Port  |      | - Allowlisted Healer |
-|   Forest      |        | - API Testing    |      |   + Human Approval   |
-| - Calibrated  |        | - Docker SDK     |      |   + Kill Switch      |
-|   Predictor   |        | - Regional Probe |      | - Email, Telegram,   |
-| - Log Engine  |        | - Celery + Redis |      |   Slack, Discord,    |
-| - AI Copilot  |        |   (optional)     |      |   Custom Webhooks    |
-+-------+-------+        +--------+---------+      +----------+-----------+
-        |                         |                           |
-        +-------------------------+---------------------------+
-                                  |
-                                  v
-+-------------------------------------------------------------------------+
-|             Persistence Layer (Tenant-Isolated by org_id)               |
-|    MongoDB Atlas (Primary with Pooling & Indexes)                       |
-|    Automatic Local JSON Fallback (DATA_DIR/*.json when DB unset)        |
-+-------------------------------------------------------------------------+
-```
+- [`tests/test_security_ssrf.py`](tests/test_security_ssrf.py) — SSRF/metadata/scheme blocking, secret redaction, HMAC signatures, rate limiter & security headers
+- [`tests/test_auth_and_tenants.py`](tests/test_auth_and_tenants.py) — JWT auth/refresh, cross-tenant `403` isolation, RBAC, scoped API keys & plan quotas
+- [`tests/test_monitoring_and_api_tester.py`](tests/test_monitoring_and_api_tester.py) — Monitor CRUD, maintenance mode, `P95`/`P99` & multi-method JSON API assertions
+- [`tests/test_ai_and_healing.py`](tests/test_ai_and_healing.py) — Isolation Forest baseline + spike detection, calibrated predictor, Copilot & healing kill switch
+- [`tests/test_enterprise_modules.py`](tests/test_enterprise_modules.py) — Incident workflows, postmortems, SLA MTTD/MTTR, distributed probes, OTel & deployments
+- [`tests/test_websocket_and_app.py`](tests/test_websocket_and_app.py) — Landing/auth/status routes & Socket.IO real-time telemetry tests
 
 ---
 
-## Environment Variables
+## ⚙️ Key Environment Variables
 
 | Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `JWT_SECRET_KEY` | Yes (prod) | generated / dev | Secret key for signing JWT access & refresh tokens |
-| `SECRET_KEY` | Yes (prod) | generated / dev | Flask session & Socket.IO secret |
-| `MONGODB_URI` | Optional | empty | MongoDB Atlas URI; if unset or unreachable, falls back to local JSON |
+| :--- | :---: | :--- | :--- |
+| `JWT_SECRET_KEY`, `SECRET_KEY` | Production | auto / dev | Signing secrets for JWT & Flask sessions |
+| `MONGODB_URI` | Optional | empty | MongoDB Atlas URI (falls back cleanly to `DATA_DIR` JSON if unset) |
 | `MONGODB_DATABASE` | Optional | `sitepulse_ai` | MongoDB database name |
-| `DEPLOYMENT_URL` | Optional | `https://google.com` | Primary health probe target |
-| `PORT` | Optional | `5000` | Server listen port |
-| `CORS_ORIGINS` | Optional | `*` | Allowed CORS & WebSocket origins |
-| `LLM_API_KEY` | Optional | empty | OpenAI-compatible API key for AI Copilot & Log Explainer |
-| `LLM_API_URL` | Optional | OpenAI URL | Chat completions endpoint URL |
-| `LLM_MODEL` | Optional | `gpt-4o-mini` | Model name for external LLM calls |
-| `REDIS_URL` | Optional | empty | Redis URL for distributed rate limiting, caching & Celery |
-| `CELERY_BROKER_URL` | Optional | empty | Celery broker URL for standalone `worker.py` processes |
-| `ALLOW_DOCKER_CONTROL` | Optional | `false` | Enables Docker container restarts after approval when `true` |
-| `DEFAULT_SAAS_PLAN` | Optional | `PRO` | Default plan assigned to newly created personal workspaces |
-| `DATA_DIR` | Optional | `.` | Directory for local JSON fallback persistence |
-| `SMTP_SERVER`, `SMTP_PORT`, `EMAIL_USER`, `EMAIL_PASSWORD`, `ADMIN_EMAIL` | Optional | — | SMTP email alerting |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Optional | — | Telegram bot notifications |
-| `WEBHOOK_URL` | Optional | — | Slack / Discord / custom JSON webhook |
+| `LLM_API_KEY`, `LLM_MODEL` | Optional | empty / `gpt-4o-mini` | OpenAI-compatible key for AI Copilot & Log Intelligence |
+| `REDIS_URL`, `CELERY_BROKER_URL` | Optional | empty | Redis rate-limit/cache & Celery task queue |
+| `ALLOW_DOCKER_CONTROL` | Optional | `false` | Enables Docker container restarts after admin approval when `true` |
+| `EMAIL_*`, `TELEGRAM_*`, `WEBHOOK_URL` | Optional | empty | SMTP Email, Telegram, Slack, Discord & custom webhooks |
+
+> [!TIP]
+> See [`.env.example`](.env.example) and [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for Render Blueprint one-click deployment & MongoDB Atlas IP setup.
 
 ---
 
-## Documentation Index
+## 📚 Documentation Index
 
 - [Project Structure](PROJECT_STRUCTURE.md)
 - [Architecture Guide](docs/ARCHITECTURE.md)
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [Installation Guide](docs/INSTALLATION.md)
-- [Deployment Guide (Render / Docker / Workers)](docs/DEPLOYMENT.md)
+- [Render Deployment Guide](docs/DEPLOYMENT.md)
 - [Security Architecture](docs/SECURITY.md)
 - [Contributing Guide](docs/CONTRIBUTING.md)
 - [Changelog](docs/CHANGELOG.md)
-- [Configuration Reference](docs/configuration.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [User Guide](docs/user-guide.md)
 
 ---
 
-## License & Author
-
-- Author: [AUTHOR.md](AUTHOR.md)
-- License: [LICENSE](LICENSE)
+<div align="center">
+  Built & maintained by <a href="AUTHOR.md"><strong>Siddhesh Pandit</strong></a> · Licensed under <a href="LICENSE">MIT License</a>
+</div>

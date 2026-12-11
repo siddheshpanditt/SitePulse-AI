@@ -1907,7 +1907,13 @@ def health_check():
     return jsonify({
         'status': 'healthy',
         'service': 'SitePulse AI',
-        'storage': storage,
+        'health_score': metrics_data.get('deployment_health_score', 100),
+        'latency_ms': round(float(metrics_data.get('latency', 0)), 1),
+        'storage': {
+            'connected': bool(storage.get('connected', False)),
+            'mode': storage.get('mode', 'local_fallback'),
+            'label': storage.get('label', 'Local Fallback'),
+        },
         'monitors_summary': url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {},
         'timestamp': datetime.now().isoformat(),
     })
