@@ -17,6 +17,14 @@ users.json
 monitored_urls.json
 incidents.json
 reports.json
+tenants.json
+api_tests.json
+anomalies.json
+app_logs.json
+healing_audit.json
+distributed_probes.json
+deployments.json
+notification_rules.json
 actions.log
 
 # Logs

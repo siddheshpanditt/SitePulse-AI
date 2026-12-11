@@ -1,0 +1,33 @@
+name: SitePulse AI CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run pytest suite
+        env:
+          DISABLE_BACKGROUND_MONITORING: "true"
+          DISABLE_GEVENT_PATCH: "true"
+          JWT_SECRET_KEY: "ci-pytest-jwt-secret-key-32-chars"
+          SECRET_KEY: "ci-pytest-flask-secret-key-32-chars"
+          MONGODB_URI: ""
+        run: pytest -v --tb=short

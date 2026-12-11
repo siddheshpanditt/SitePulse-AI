@@ -301,9 +301,20 @@
 
         async function loadPublicStatus() {
             try {
-                const res = await fetch('/api/public-status');
+                const orgMatch = window.location.pathname.match(/^\/status\/([^\/]+)$/);
+                const qsOrg = new URLSearchParams(window.location.search).get('org');
+                const orgParam = orgMatch ? decodeURIComponent(orgMatch[1]) : qsOrg;
+                const apiUrl = orgParam ? `/api/public-status?org=${encodeURIComponent(orgParam)}` : '/api/public-status';
+                const res = await fetch(apiUrl);
                 if (!res.ok) return;
                 const data = await res.json();
+
+                const svcName = data.organization?.name || data.service;
+                if (svcName && svcName !== 'SitePulse AI') {
+                    const brandTitle = document.querySelector('.brand span');
+                    if (brandTitle) brandTitle.textContent = `${svcName} Status`;
+                    document.title = `${svcName} Status — SitePulse AI`;
+                }
 
                 const banner = document.getElementById('heroBanner');
                 banner.className = `hero-banner ${data.overall_status || 'operational'}`;

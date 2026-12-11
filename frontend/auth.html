@@ -715,6 +715,11 @@
         // Initialize theme
         applyTheme(localStorage.getItem('sitepulse_theme') || 'dark');
 
+        // Open signup tab if requested via query param (?tab=signup)
+        if (new URLSearchParams(window.location.search).get('tab') === 'signup') {
+            setTimeout(() => switchTab('signup'), 0);
+        }
+
         // Redirect immediately if already authenticated
         (async function checkExistingSession() {
             const token = localStorage.getItem('authToken');
@@ -793,6 +798,11 @@
 
                 if (response.ok && result.access_token) {
                     localStorage.setItem('authToken', result.access_token);
+                    if (result.refresh_token) localStorage.setItem('refreshToken', result.refresh_token);
+                    const activeOrg = result.active_org || result.organization;
+                    if (activeOrg && activeOrg.id) {
+                        localStorage.setItem('activeOrgId', activeOrg.id);
+                    }
                     localStorage.setItem('username', result.username || username);
                     showBanner('success', 'Signed in successfully. Redirecting to workspace...');
                     setTimeout(() => { window.location.href = '/dashboard'; }, 550);

@@ -45,3 +45,11 @@ services:
         sync: false
       - key: LOW_BALANCE_THRESHOLD
         value: "10.0"
+      - key: ALLOW_DOCKER_CONTROL
+        value: "false"
+      - key: DEFAULT_SAAS_PLAN
+        value: "PRO"
+      - key: LLM_API_KEY
+        sync: false
+      - key: REDIS_URL
+        sync: false

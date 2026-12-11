@@ -94,9 +94,21 @@ class MongoDBClient:
         """Ensure collections, indexes, and default admin user exist."""
         collections = [
             "users",
+            "organizations",
+            "invitations",
+            "api_keys",
+            "audit_logs",
             "monitors",
+            "api_tests",
             "check_history",
             "incidents",
+            "anomalies",
+            "app_logs",
+            "healing_audit",
+            "distributed_agents",
+            "otel_spans",
+            "deployments",
+            "notification_rules",
             "daily_reports",
             "weekly_reports",
             "actions",
@@ -111,12 +123,24 @@ class MongoDBClient:
 
         # Indexes
         self.db.users.create_index([("username", ASCENDING)], unique=True)
+        self.db.organizations.create_index([("id", ASCENDING)], unique=True)
+        self.db.organizations.create_index([("slug", ASCENDING)], unique=True)
+        self.db.api_keys.create_index([("key_hash", ASCENDING)], unique=True)
+        self.db.api_keys.create_index([("org_id", ASCENDING)])
+        self.db.audit_logs.create_index([("org_id", ASCENDING), ("timestamp", DESCENDING)])
         self.db.monitors.create_index([("url", ASCENDING)], unique=True)
-        self.db.monitors.create_index([("user_id", ASCENDING)])
+        self.db.monitors.create_index([("org_id", ASCENDING)])
+        self.db.api_tests.create_index([("org_id", ASCENDING), ("id", ASCENDING)])
         self.db.check_history.create_index([("url", ASCENDING), ("checked_at", DESCENDING)])
         self.db.check_history.create_index([("checked_at", DESCENDING)])
-        self.db.incidents.create_index([("created_at", DESCENDING)])
+        self.db.incidents.create_index([("org_id", ASCENDING), ("created_at_dt", DESCENDING)])
         self.db.incidents.create_index([("status", ASCENDING), ("source", ASCENDING)])
+        self.db.anomalies.create_index([("org_id", ASCENDING), ("detected_at", DESCENDING)])
+        self.db.app_logs.create_index([("org_id", ASCENDING), ("timestamp", DESCENDING)])
+        self.db.healing_audit.create_index([("org_id", ASCENDING), ("created_at", DESCENDING)])
+        self.db.distributed_agents.create_index([("org_id", ASCENDING), ("agent_id", ASCENDING)])
+        self.db.otel_spans.create_index([("org_id", ASCENDING), ("timestamp", DESCENDING)])
+        self.db.deployments.create_index([("org_id", ASCENDING), ("deployed_at", DESCENDING)])
         self.db.daily_reports.create_index([("date", ASCENDING)], unique=True)
         self.db.weekly_reports.create_index([("week_start", DESCENDING)])
         self.db.actions.create_index([("created_at", DESCENDING)])

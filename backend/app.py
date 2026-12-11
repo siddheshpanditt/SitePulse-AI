@@ -14,7 +14,7 @@ except ImportError:
 
 from flask import Flask, jsonify, render_template, request, send_from_directory
 from flask_cors import CORS
-from flask_jwt_extended import JWTManager, create_access_token, jwt_required
+from flask_jwt_extended import JWTManager, create_access_token, create_refresh_token, get_jwt_identity, jwt_required
 from flask_socketio import SocketIO, emit
 from werkzeug.middleware.proxy_fix import ProxyFix
 import requests
@@ -191,6 +191,15 @@ except ImportError:
         def get_recent_security_events(self, limit): return []
     production_logger = DummyProductionLogger()
 
+from anomaly_detector import anomaly_detector
+from api_tester import api_tester
+from api_v2 import api_v2, bind_runtime, resolve_tenant_context
+from log_intelligence import log_intelligence
+from security import apply_security_headers, rate_limiter
+from task_queue import cache_backend, get_queue_status
+from telemetry_otel import otel_service
+from tenant_manager import tenant_manager
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -204,6 +213,7 @@ if jwt_secret == 'dev-secret-key-change-in-production':
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or jwt_secret
 app.config['JWT_SECRET_KEY'] = jwt_secret
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=24)
+app.config['JWT_REFRESH_TOKEN_EXPIRES'] = timedelta(days=7)
 
 raw_cors_origins = os.environ.get('CORS_ORIGINS', '*').strip()
 cors_origins = '*' if raw_cors_origins == '*' else [o.strip() for o in raw_cors_origins.split(',') if o.strip()]
@@ -219,6 +229,30 @@ socketio = SocketIO(
     ping_timeout=60,
     ping_interval=25,
 )
+
+app.register_blueprint(api_v2)
+
+
+@app.before_request
+def _otel_before_request():
+    request._otel_start_ns = time.time()
+
+
+@app.after_request
+def _security_and_otel_after(response):
+    apply_security_headers(response)
+    try:
+        if request.path.startswith(('/api/', '/status', '/monitor', '/auth', '/incidents', '/ai')):
+            dur_ms = round((time.time() - getattr(request, '_otel_start_ns', time.time())) * 1000, 2)
+            with otel_service.tracer.start_as_current_span(f"{request.method} {request.path}") as span:
+                span.set_attribute("service.name", "sitepulse-api")
+                span.set_attribute("http.method", request.method)
+                span.set_attribute("http.route", request.path)
+                span.set_attribute("http.status_code", response.status_code)
+                span.set_attribute("http.duration_ms", dur_ms)
+    except Exception:
+        pass
+    return response
 
 # Configuration
 DEPLOYMENT_URL = os.environ.get('DEPLOYMENT_URL', 'https://google.com')
@@ -254,6 +288,7 @@ def get_initial_metrics():
 
 # Global state with real initial data
 metrics_data = get_initial_metrics()
+bind_runtime(metrics_data, socketio)
 
 ALERT_THRESHOLDS = {
     'cpu': 80,
@@ -270,6 +305,9 @@ def init_db():
         mongodb_client.connect()
     if hasattr(url_monitor, 'sync_from_db'):
         url_monitor.sync_from_db()
+    tenant_manager.sync_from_db()
+    api_tester.sync_from_db()
+    rate_limiter.set_redis(cache_backend.get_redis_client())
     deposit_monitor.init_db()
 
 
@@ -282,6 +320,7 @@ def _handle_monitor_transition(check_result):
     prev = check_result.get('previous_status')
     if not url or not curr or prev == curr:
         return
+    org_id = check_result.get('org_id')
 
     if curr == 'down':
         err = check_result.get('error') or f"HTTP {check_result.get('status_code', 0)}"
@@ -292,6 +331,7 @@ def _handle_monitor_transition(check_result):
             source=url,
             status='open',
             metadata={'status_code': check_result.get('status_code', 0), 'response_time': check_result.get('response_time', 0)},
+            org_id=org_id,
         )
         if intelligent_alerting.should_send_alert('monitor_down', f'{url} is down', 'critical'):
             notification_service.notify_server_down(url)
@@ -305,11 +345,12 @@ def _handle_monitor_transition(check_result):
             source=url,
             status='open',
             metadata={'status_code': check_result.get('status_code', 0), 'response_time': check_result.get('response_time', 0)},
+            org_id=org_id,
         )
         add_real_time_log(socketio, metrics_data, f"Degraded response on {url} ({check_result.get('response_time')}ms)", 'warning')
         socketio.emit('incident_update', incident)
     elif curr == 'operational' and prev in ('down', 'degraded'):
-        incident_store.resolve_source_incidents(url)
+        incident_store.resolve_source_incidents(url, org_id=org_id)
         if prev == 'down' and intelligent_alerting.should_send_alert('monitor_recovered', f'{url} recovered', 'low'):
             notification_service.notify_server_recovered(url)
         add_real_time_log(socketio, metrics_data, f"Monitor recovered: {url} is Operational", 'success')
@@ -451,9 +492,25 @@ def check_deployment_health():
         'last_checked': datetime.now().isoformat()
     })
     
-    # Add metrics to AI predictor
+    # Add metrics to AI predictor & Isolation Forest anomaly detector
     ai_predictor.add_metrics(cpu_usage, memory.percent, latency, is_online)
-    
+
+    monitors_summary = url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {}
+    total_m = monitors_summary.get('total', 0)
+    down_m = monitors_summary.get('down', 0)
+    failure_rate = (down_m / total_m) if total_m > 0 else (0.0 if is_online else 1.0)
+    anom_eval = anomaly_detector.ingest_and_evaluate(
+        cpu_usage, memory.percent, disk.percent, network_speed, latency, failure_rate
+    )
+    metrics_data['anomaly_detection'] = anom_eval
+    if anom_eval.get('is_anomaly'):
+        log_intelligence.ingest(
+            anom_eval.get('explanation', 'Telemetry anomaly detected'),
+            service='ai-anomaly-engine',
+            source='application',
+            severity='WARNING' if anom_eval.get('severity') in ('medium', 'high') else 'CRITICAL',
+        )
+
     # Get failure prediction
     prediction = ai_predictor.predict_failure_probability()
     metrics_data['failure_prediction'] = prediction
@@ -797,11 +854,21 @@ def monitoring_loop():
                         'summary': url_monitor.get_summary(),
                     })
 
+            # Check due scheduled API tests
+            if hasattr(api_tester, 'run_due_tests'):
+                api_tester.run_due_tests()
+
             # Calculate health score
             metrics_data['deployment_health_score'] = calculate_health_score(metrics_data)
 
             # Add real-time log
             add_real_time_log(socketio, metrics_data, f"Health check completed - Score: {metrics_data['deployment_health_score']}/100")
+            log_intelligence.ingest(
+                f"Telemetry sweep: CPU {metrics_data['cpu_usage']}%, RAM {metrics_data['memory_usage']}%, Latency {metrics_data['latency']}ms",
+                service='telemetry-worker',
+                source='server',
+                severity='INFO',
+            )
 
             # Emit real-time updates to connected clients
             socketio.emit('metrics_update', {
@@ -814,6 +881,8 @@ def monitoring_loop():
                 'latency': metrics_data['latency'],
                 'uptime': metrics_data['uptime_percentage'],
                 'health_score': metrics_data['deployment_health_score'],
+                'failure_prediction': metrics_data.get('failure_prediction', {}),
+                'anomaly_detection': metrics_data.get('anomaly_detection', {}),
                 'monitors_summary': url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {},
                 'storage': mongodb_client.get_storage_status() if hasattr(mongodb_client, 'get_storage_status') else {},
                 'timestamp': datetime.now().isoformat()
@@ -838,6 +907,9 @@ def monitoring_loop():
 # API Routes
 @app.route('/auth/signup', methods=['POST'])
 def signup():
+    ok_rate, _ = rate_limiter.allow(f"signup:{request.remote_addr}", max_requests=20, window_seconds=60)
+    if not ok_rate:
+        return jsonify({'error': 'Too many signup requests, try again shortly'}), 429
     try:
         data = request.get_json()
         if not data:
@@ -855,8 +927,10 @@ def signup():
         
         success, message = local_auth.create_user(username, password, email)
         if success:
+            org = tenant_manager.ensure_user_org(username, email=email)
             logger.info(f"New user created: {username}")
-            return jsonify({'message': 'Account created successfully! You can now login.'})
+            log_intelligence.ingest(f"User registered: {username}", service='auth-service', source='application', severity='INFO', org_id=org['id'])
+            return jsonify({'message': 'Account created successfully! You can now login.', 'organization': org})
         else:
             return jsonify({'error': message}), 400
         
@@ -866,6 +940,9 @@ def signup():
 
 @app.route('/auth/login', methods=['POST'])
 def login():
+    ok_rate, _ = rate_limiter.allow(f"login:{request.remote_addr}", max_requests=30, window_seconds=60)
+    if not ok_rate:
+        return jsonify({'error': 'Too many login attempts, please wait'}), 429
     start_time = time.time()
     try:
         data = request.get_json()
@@ -878,28 +955,27 @@ def login():
         if not username or not password:
             return jsonify({'error': 'Username and password required'}), 400
         
-        # Use local auth due to MongoDB SSL issues
-        logger.info("Using local authentication for login")
-        
         success, user_data = local_auth.verify_user(username, password)
         if success:
             access_token = create_access_token(identity=username)
-            logger.info(f"User logged in locally: {username}")
+            refresh_token = create_refresh_token(identity=username)
+            active_org = tenant_manager.ensure_user_org(username, email=user_data.get('email', ''))
+            orgs = tenant_manager.get_user_organizations(username)
             
-            # Log successful login
             response_time = (time.time() - start_time) * 1000
             production_logger.log_api_request('POST', '/auth/login', username, response_time, 200, request.remote_addr)
             production_logger.log_audit_trail(username, 'login', 'auth_system', 'success')
             
             return jsonify({
                 'access_token': access_token,
+                'refresh_token': refresh_token,
                 'username': username,
+                'active_org': active_org,
+                'organizations': orgs,
                 'message': 'Login successful'
             })
         else:
             logger.warning(f"Failed login attempt for: {username}")
-            
-            # Log failed login attempt as security event
             response_time = (time.time() - start_time) * 1000
             production_logger.log_api_request('POST', '/auth/login', username, response_time, 401, request.remote_addr)
             production_logger.log_security_event('failed_login', {
@@ -907,6 +983,7 @@ def login():
                 'ip_address': request.remote_addr,
                 'user_agent': request.headers.get('User-Agent')
             }, 'medium')
+            log_intelligence.ingest(f"Failed login attempt for user '{username}'", service='auth-service', source='application', severity='WARNING')
             
             return jsonify({'error': 'Invalid username or password'}), 401
             
@@ -915,9 +992,20 @@ def login():
         production_logger.log_error_with_context(e, {'operation': 'login', 'username': data.get('username') if data else 'unknown'})
         return jsonify({'error': f'Login failed: {str(e)}'}), 500
 
+
+@app.route('/auth/refresh', methods=['POST'])
+@jwt_required(refresh=True)
+def refresh_token_endpoint():
+    identity = get_jwt_identity()
+    return jsonify({'access_token': create_access_token(identity=identity)})
+
 @app.route('/status', methods=['GET'])
 @jwt_required()
 def get_status():
+    username, org, _, err = resolve_tenant_context(min_role="viewer")
+    if err:
+        return err
+    org_id = org['id']
     return jsonify({
         'status': metrics_data['status'],
         'uptime': metrics_data['uptime_percentage'],
@@ -937,8 +1025,11 @@ def get_status():
             'last_balance_check': metrics_data.get('last_balance_check')
         },
         'storage': mongodb_client.get_storage_status() if hasattr(mongodb_client, 'get_storage_status') else {},
-        'monitors_summary': url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {},
+        'queue': get_queue_status(),
+        'active_org': org,
+        'monitors_summary': url_monitor.get_summary(org_id=org_id) if hasattr(url_monitor, 'get_summary') else {},
         'failure_prediction': metrics_data.get('failure_prediction', {}),
+        'anomaly_detection': metrics_data.get('anomaly_detection', {}),
         'proactive_suggestions': metrics_data.get('proactive_suggestions', []),
         'real_time_logs': metrics_data['real_time_logs'][-50:],
         'logs_summary': metrics_data['logs_summary'],
@@ -1084,7 +1175,10 @@ def get_weekly_reports():
 @jwt_required()
 def get_incidents():
     try:
-        incidents = incident_store.get_incidents(limit=100)
+        _, org, _, err = resolve_tenant_context(min_role="viewer")
+        if err:
+            return err
+        incidents = incident_store.get_incidents(limit=100, org_id=org['id'])
         open_count = sum(1 for i in incidents if i.get('status') != 'resolved')
         resolved_count = sum(1 for i in incidents if i.get('status') == 'resolved')
         return jsonify({
@@ -1104,7 +1198,10 @@ def get_incidents():
 @jwt_required()
 def resolve_incident(incident_id):
     try:
-        resolved = incident_store.resolve_incident(incident_id)
+        username, org, _, err = resolve_tenant_context(min_role="developer")
+        if err:
+            return err
+        resolved = incident_store.resolve_incident(incident_id, actor=username, org_id=org['id'])
         if not resolved:
             return jsonify({'error': 'Incident not found'}), 404
         add_real_time_log(socketio, metrics_data, f"Incident {incident_id} marked resolved", 'success')
@@ -1139,22 +1236,44 @@ def send_test_notification():
 @jwt_required()
 def add_monitored_url():
     try:
+        username, org, _, err = resolve_tenant_context(min_role="developer")
+        if err:
+            return err
+        org_id = org['id']
+
+        existing = url_monitor.get_monitored_urls(org_id=org_id)
+        allowed, quota_err = tenant_manager.check_quota(org_id, 'monitors', len(existing))
+        if not allowed:
+            return jsonify({'success': False, 'error': quota_err, 'message': quota_err}), 403
+
         data = request.get_json() or {}
         url = data.get('url')
         name = data.get('name')
         check_interval = data.get('check_interval', 60)
         expected_status = data.get('expected_status', 200)
+        expected_keyword = data.get('expected_keyword')
+        project_id = data.get('project_id') or (org.get('projects') or [{}])[0].get('id')
 
         if not url:
             return jsonify({'error': 'URL is required', 'message': 'URL is required'}), 400
 
-        result = url_monitor.add_url(url, name=name, check_interval=check_interval, expected_status=expected_status)
+        result = url_monitor.add_url(
+            url,
+            user_id=username,
+            name=name,
+            check_interval=check_interval,
+            expected_status=expected_status,
+            org_id=org_id,
+            project_id=project_id,
+            expected_keyword=expected_keyword,
+        )
 
         if result['success']:
+            tenant_manager.record_audit(org_id, username, 'monitor.created', result['monitor']['url'], {'name': result['monitor']['name']})
             add_real_time_log(socketio, metrics_data, f"Added monitor: {result['monitor']['name']} ({result['monitor']['url']})", 'info')
             socketio.emit('monitors_update', {
-                'monitors': url_monitor.get_monitored_urls(),
-                'summary': url_monitor.get_summary(),
+                'monitors': url_monitor.get_monitored_urls(org_id=org_id),
+                'summary': url_monitor.get_summary(org_id=org_id),
             })
             return jsonify(result)
         else:
@@ -1169,12 +1288,16 @@ def add_monitored_url():
 @jwt_required()
 def update_monitored_url():
     try:
+        username, org, _, err = resolve_tenant_context(min_role="developer")
+        if err:
+            return err
         data = request.get_json() or {}
         old_url = data.get('old_url') or data.get('url')
         new_url = data.get('new_url') or data.get('url')
         name = data.get('name')
         check_interval = data.get('check_interval')
         expected_status = data.get('expected_status')
+        expected_keyword = data.get('expected_keyword')
 
         if not old_url:
             return jsonify({'error': 'Monitor URL is required'}), 400
@@ -1185,15 +1308,19 @@ def update_monitored_url():
             name=name,
             check_interval=check_interval,
             expected_status=expected_status,
+            org_id=org['id'],
+            expected_keyword=expected_keyword,
+            maintenance_mode=data.get('maintenance_mode'),
         )
         if result['success']:
+            tenant_manager.record_audit(org['id'], username, 'monitor.updated', result['monitor']['url'], {})
             add_real_time_log(socketio, metrics_data, f"Updated monitor: {result['monitor']['name']}", 'info')
             socketio.emit('monitors_update', {
-                'monitors': url_monitor.get_monitored_urls(),
-                'summary': url_monitor.get_summary(),
+                'monitors': url_monitor.get_monitored_urls(org_id=org['id']),
+                'summary': url_monitor.get_summary(org_id=org['id']),
             })
             return jsonify(result)
-        return jsonify(result), 404
+        return jsonify(result), 404 if 'not found' in result.get('message', '').lower() else 400
     except Exception as e:
         logger.error(f"Failed to update monitor: {e}")
         return jsonify({'error': 'Failed to update monitor'}), 500
@@ -1204,16 +1331,20 @@ def update_monitored_url():
 def toggle_monitored_url():
     """Pause or resume a monitor."""
     try:
+        username, org, _, err = resolve_tenant_context(min_role="developer")
+        if err:
+            return err
         data = request.get_json() or {}
         url = data.get('url')
         if not url:
             return jsonify({'error': 'URL is required'}), 400
-        result = url_monitor.toggle_pause(url)
+        result = url_monitor.toggle_pause(url, org_id=org['id'])
         if result['success']:
+            tenant_manager.record_audit(org['id'], username, 'monitor.toggled', url, {'paused': result['paused']})
             add_real_time_log(socketio, metrics_data, f"{result['message']}: {url}", 'info')
             socketio.emit('monitors_update', {
-                'monitors': url_monitor.get_monitored_urls(),
-                'summary': url_monitor.get_summary(),
+                'monitors': url_monitor.get_monitored_urls(org_id=org['id']),
+                'summary': url_monitor.get_summary(org_id=org['id']),
             })
             return jsonify(result)
         return jsonify(result), 404
@@ -1225,13 +1356,16 @@ def toggle_monitored_url():
 @app.route('/monitor-details', methods=['GET'])
 @jwt_required()
 def get_monitor_details():
-    """Get deep diagnostics and P50/P95 latency percentiles for a monitored URL."""
+    """Get deep diagnostics and P50/P95/P99 latency percentiles for a monitored URL."""
     try:
+        _, org, _, err = resolve_tenant_context(min_role="viewer")
+        if err:
+            return err
         url = (request.args.get('url') or '').strip()
         if not url:
             return jsonify({'error': 'URL query parameter is required'}), 400
 
-        monitors = url_monitor.get_monitored_urls()
+        monitors = url_monitor.get_monitored_urls(org_id=org['id'])
         normalized = url_monitor._normalize_url(url) if hasattr(url_monitor, '_normalize_url') else url
         monitor = next((m for m in monitors if m.get('url') == normalized or m.get('url') == url), None)
         if not monitor:
@@ -1252,7 +1386,10 @@ def get_monitor_details():
 @jwt_required()
 def get_monitored_urls():
     try:
-        urls = url_monitor.get_monitored_urls()
+        _, org, _, err = resolve_tenant_context(min_role="viewer")
+        if err:
+            return err
+        urls = url_monitor.get_monitored_urls(org_id=org['id'])
         return jsonify(urls)
     except Exception as e:
         logger.error(f"Failed to get monitored URLs: {e}")
@@ -1262,6 +1399,9 @@ def get_monitored_urls():
 @jwt_required()
 def check_single_url():
     try:
+        _, org, _, err = resolve_tenant_context(min_role="developer")
+        if err:
+            return err
         data = request.get_json() or {}
         url = data.get('url')
 
@@ -1277,8 +1417,8 @@ def check_single_url():
             'success' if result['is_online'] else 'warning',
         )
         socketio.emit('monitors_update', {
-            'monitors': url_monitor.get_monitored_urls(),
-            'summary': url_monitor.get_summary(),
+            'monitors': url_monitor.get_monitored_urls(org_id=org['id']),
+            'summary': url_monitor.get_summary(org_id=org['id']),
         })
         return jsonify(result)
 
@@ -1290,19 +1430,23 @@ def check_single_url():
 @jwt_required()
 def remove_monitored_url():
     try:
+        username, org, _, err = resolve_tenant_context(min_role="developer")
+        if err:
+            return err
         data = request.get_json() or {}
         url = data.get('url')
 
         if not url:
             return jsonify({'error': 'URL is required'}), 400
 
-        result = url_monitor.remove_url(url)
+        result = url_monitor.remove_url(url, org_id=org['id'])
 
         if result['success']:
+            tenant_manager.record_audit(org['id'], username, 'monitor.deleted', url, {})
             add_real_time_log(socketio, metrics_data, f"Removed URL monitoring: {url}", 'info')
             socketio.emit('monitors_update', {
-                'monitors': url_monitor.get_monitored_urls(),
-                'summary': url_monitor.get_summary(),
+                'monitors': url_monitor.get_monitored_urls(org_id=org['id']),
+                'summary': url_monitor.get_summary(org_id=org['id']),
             })
 
         return jsonify(result)
@@ -1315,13 +1459,16 @@ def remove_monitored_url():
 @jwt_required()
 def check_all_monitored_urls():
     try:
-        results = url_monitor.check_all_urls()
+        user, org, role, err = resolve_tenant_context()
+        if err:
+            return err
+        results = url_monitor.check_all_urls(org_id=org['id'])
         for res in results:
             _handle_monitor_transition(res)
         add_real_time_log(socketio, metrics_data, f"Checked {len(results)} monitored URLs", 'info')
         socketio.emit('monitors_update', {
-            'monitors': url_monitor.get_monitored_urls(),
-            'summary': url_monitor.get_summary(),
+            'monitors': url_monitor.get_monitored_urls(org_id=org['id']),
+            'summary': url_monitor.get_summary(org_id=org['id']),
         })
         return jsonify(results)
     except Exception as e:
@@ -1817,11 +1964,15 @@ def get_real_metrics():
 
 @app.route('/api/public-status', methods=['GET'])
 def get_public_status():
-    """Sanitized public status payload for the public-facing /status-page."""
+    """Sanitized public status payload for /status-page and /status/<org_slug>."""
     try:
-        monitors = url_monitor.get_monitored_urls()
-        summary = url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {}
-        incidents = incident_store.get_incidents(limit=15) if hasattr(incident_store, 'get_incidents') else []
+        org_slug = (request.args.get('org') or '').strip()
+        org = tenant_manager.get_organization_by_slug(org_slug) if org_slug else None
+        org_id = org['id'] if org else None
+
+        monitors = url_monitor.get_monitored_urls(org_id=org_id)
+        summary = url_monitor.get_summary(org_id=org_id) if hasattr(url_monitor, 'get_summary') else {}
+        incidents = incident_store.get_incidents(limit=15, org_id=org_id) if hasattr(incident_store, 'get_incidents') else []
 
         down = summary.get('down', 0)
         degraded = summary.get('degraded', 0)
@@ -1869,7 +2020,8 @@ def get_public_status():
         ]
 
         return jsonify({
-            'service': 'SitePulse AI',
+            'service': org['name'] if org else 'SitePulse AI',
+            'org_slug': org_slug or None,
             'overall_status': overall_status,
             'overall_label': overall_label,
             'overall_uptime': summary.get('overall_uptime', 100.0),
@@ -1885,6 +2037,12 @@ def get_public_status():
 
 @app.route('/')
 def serve_frontend():
+    return send_from_directory('../frontend', 'landing.html')
+
+@app.route('/login')
+@app.route('/auth')
+@app.route('/signup')
+def serve_auth():
     return send_from_directory('../frontend', 'auth.html')
 
 @app.route('/dashboard')
@@ -1892,7 +2050,8 @@ def serve_dashboard():
     return send_from_directory('../frontend', 'dynamic_dashboard.html')
 
 @app.route('/status-page')
-def serve_status_page():
+@app.route('/status/<org_slug>')
+def serve_status_page(org_slug=None):
     return send_from_directory('../frontend', 'status_page.html')
 
 @app.route('/simple')

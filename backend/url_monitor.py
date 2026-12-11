@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import requests
 
 from mongodb_client import mongodb_client
+from security import revalidate_dns_before_connect, validate_safe_url
 
 logger = logging.getLogger(__name__)
 
@@ -129,16 +130,13 @@ class URLMonitor:
             except Exception as e:
                 logger.warning(f"Failed to upsert monitor to MongoDB: {e}")
 
-    def add_url(self, url, user_id="default", name=None, check_interval=60, expected_status=200):
-        """Add URL to monitoring list with initial health and SSL check."""
+    def add_url(self, url, user_id="default", name=None, check_interval=60, expected_status=200, org_id=None, project_id=None, expected_keyword=None):
+        """Add URL to monitoring list with SSRF validation and initial health/SSL check."""
         try:
-            url = self._normalize_url(url)
-            if not url:
-                return {"success": False, "message": "URL is required"}
-
-            parsed = urlparse(url)
-            if not parsed.netloc:
-                return {"success": False, "message": "Invalid URL format"}
+            ok, safe_or_err, resolved_ips = validate_safe_url(url, resolve_dns=True)
+            if not ok:
+                return {"success": False, "message": safe_or_err}
+            url = safe_or_err
 
             try:
                 interval = max(10, min(86400, int(check_interval or 60)))
@@ -151,7 +149,7 @@ class URLMonitor:
                 exp_code = 200
 
             friendly_name = (name or "").strip() or self._default_name(url)
-            result = self.check_url(url, persist=False, check_ssl=True, expected_status=exp_code)
+            result = self.check_url(url, persist=False, check_ssl=True, expected_status=exp_code, expected_keyword=expected_keyword)
 
             now_iso = datetime.now(timezone.utc).isoformat()
             check_entry = {
@@ -166,9 +164,14 @@ class URLMonitor:
                 "url": url,
                 "name": friendly_name,
                 "user_id": user_id,
+                "org_id": org_id,
+                "project_id": project_id,
                 "check_interval": interval,
                 "expected_status": exp_code,
+                "expected_keyword": (expected_keyword or "").strip() or None,
+                "resolved_ips": resolved_ips,
                 "paused": False,
+                "maintenance_mode": False,
                 "status": result["status"],
                 "last_check": result["checked_at"],
                 "response_time": result["response_time"],
@@ -192,18 +195,24 @@ class URLMonitor:
         except Exception as e:
             return {"success": False, "message": f"Failed to add URL: {str(e)}"}
 
-    def update_url(self, old_url, new_url=None, name=None, check_interval=None, expected_status=None):
+    def update_url(self, old_url, new_url=None, name=None, check_interval=None, expected_status=None, org_id=None, expected_keyword=None, maintenance_mode=None):
         """Edit an existing monitor's name, URL, check interval, or expected status."""
         old_url = self._normalize_url(old_url)
         with self._lock:
             existing = self.monitored_urls.get(old_url)
             if not existing:
                 return {"success": False, "message": "Monitor not found"}
+            if org_id and existing.get("org_id") and existing.get("org_id") != org_id:
+                return {"success": False, "message": "Access denied for this organization"}
             updated = dict(existing)
 
-        target_url = self._normalize_url(new_url) if new_url else old_url
-        if not urlparse(target_url).netloc:
-            return {"success": False, "message": "Invalid URL format"}
+        if new_url and self._normalize_url(new_url) != old_url:
+            ok, safe_or_err, _ = validate_safe_url(new_url, resolve_dns=True)
+            if not ok:
+                return {"success": False, "message": safe_or_err}
+            target_url = safe_or_err
+        else:
+            target_url = old_url
 
         if name is not None and name.strip():
             updated["name"] = name.strip()
@@ -217,6 +226,8 @@ class URLMonitor:
                 updated["expected_status"] = int(expected_status)
             except (TypeError, ValueError):
                 pass
+        if maintenance_mode is not None:
+            updated["maintenance_mode"] = bool(maintenance_mode)
 
         updated["url"] = target_url
         with self._lock:
@@ -238,16 +249,19 @@ class URLMonitor:
 
         return {"success": True, "message": "Monitor updated", "monitor": updated}
 
-    def toggle_pause(self, url):
+    def toggle_pause(self, url, org_id=None):
         """Pause or resume monitoring for a URL."""
         url = self._normalize_url(url)
         with self._lock:
             existing = self.monitored_urls.get(url)
             if not existing:
                 return {"success": False, "message": "Monitor not found"}
+            if org_id and existing.get("org_id") and existing.get("org_id") != org_id:
+                return {"success": False, "message": "Access denied for this organization"}
             updated = dict(existing)
             new_paused = not bool(updated.get("paused", False))
             updated["paused"] = new_paused
+            updated["maintenance_mode"] = new_paused
             if new_paused:
                 updated["status"] = "paused"
             else:
@@ -273,28 +287,52 @@ class URLMonitor:
             "message": f"Monitor {'paused' if new_paused else 'resumed'}",
         }
 
-    def check_url(self, url, persist=True, check_ssl=False, expected_status=None):
-        """Check single URL status, latency, and optionally SSL expiry."""
+    def check_url(self, url, persist=True, check_ssl=False, expected_status=None, expected_keyword=None):
+        """Check single URL status, latency, and optionally SSL expiry with DNS-rebinding SSRF check."""
         url = self._normalize_url(url)
         previous_status = None
         stored_expected = 200
+        stored_keyword = None
         with self._lock:
             if url in self.monitored_urls:
                 previous_status = self.monitored_urls[url].get("status")
                 stored_expected = self.monitored_urls[url].get("expected_status", 200)
+                stored_keyword = self.monitored_urls[url].get("expected_keyword")
         exp_code = int(expected_status or stored_expected or 200)
+        keyword = expected_keyword if expected_keyword is not None else stored_keyword
 
         checked_at = datetime.now(timezone.utc).isoformat()
         try:
+            url, resolved_ips = revalidate_dns_before_connect(url)
             start_time = time.time()
             response = requests.get(
                 url,
                 timeout=10,
-                allow_redirects=True,
-                headers={"User-Agent": "SitePulse-AI-Monitor/1.0"},
+                allow_redirects=False,
+                headers={"User-Agent": "SitePulse-AI-Monitor/2.0"},
             )
+            # Safely follow up to 3 redirects while validating each hop against SSRF
+            hops = 0
+            while response.is_redirect and hops < 3:
+                loc = response.headers.get("Location")
+                if not loc:
+                    break
+                next_url = loc if loc.startswith("http") else f"{urlparse(url).scheme}://{urlparse(url).netloc}{loc}"
+                next_url, _ = revalidate_dns_before_connect(next_url)
+                response = requests.get(
+                    next_url,
+                    timeout=10,
+                    allow_redirects=False,
+                    headers={"User-Agent": "SitePulse-AI-Monitor/2.0"},
+                )
+                hops += 1
+
             response_time = round((time.time() - start_time) * 1000, 2)
             status = self._classify_status(response.status_code, response_time, True, expected_status=exp_code)
+            err_msg = None
+            if keyword and keyword not in (response.text or ""):
+                status = "degraded"
+                err_msg = f"Expected keyword '{keyword}' missing from response"
             is_online = status != "down"
             result = {
                 "url": url,
@@ -302,8 +340,9 @@ class URLMonitor:
                 "response_time": response_time,
                 "status": status,
                 "is_online": is_online,
-                "error": None,
+                "error": err_msg,
                 "final_url": response.url,
+                "resolved_ips": resolved_ips,
                 "checked_at": checked_at,
                 "previous_status": previous_status,
             }
@@ -386,13 +425,14 @@ class URLMonitor:
             except Exception as e:
                 logger.warning(f"Failed to persist check result to MongoDB: {e}")
 
-    def get_monitored_urls(self, user_id="default"):
+    def get_monitored_urls(self, user_id="default", org_id=None):
         try:
             with self._lock:
                 items = list(self.monitored_urls.values())
-            # Normalize legacy items missing new fields
             normalized = []
             for item in items:
+                if org_id and item.get("org_id") and item.get("org_id") != org_id:
+                    continue
                 m = dict(item)
                 m.setdefault("name", self._default_name(m["url"]))
                 m.setdefault("check_interval", 60)
@@ -407,10 +447,13 @@ class URLMonitor:
             logger.error(f"Failed to get monitored URLs: {e}")
             return []
 
-    def remove_url(self, url, user_id="default"):
+    def remove_url(self, url, user_id="default", org_id=None):
         try:
             url = self._normalize_url(url)
             with self._lock:
+                existing = self.monitored_urls.get(url)
+                if existing and org_id and existing.get("org_id") and existing.get("org_id") != org_id:
+                    return {"success": False, "message": "Access denied for this organization"}
                 existed = url in self.monitored_urls
                 if existed:
                     del self.monitored_urls[url]
@@ -478,23 +521,25 @@ class URLMonitor:
                 samples = [float(c.get("response_time", 0)) for c in (m.get("recent_checks") or []) if c.get("is_online") and c.get("response_time")]
 
         if not samples:
-            return {"count": 0, "min_ms": 0, "avg_ms": 0, "p50_ms": 0, "p95_ms": 0, "max_ms": 0}
+            return {"count": 0, "min_ms": 0, "avg_ms": 0, "p50_ms": 0, "p95_ms": 0, "p99_ms": 0, "max_ms": 0}
 
         ordered = sorted(samples)
         n = len(ordered)
         p50 = ordered[int(0.50 * (n - 1))]
         p95 = ordered[int(0.95 * (n - 1))]
+        p99 = ordered[int(0.99 * (n - 1))]
         return {
             "count": n,
             "min_ms": round(ordered[0], 1),
             "avg_ms": round(sum(ordered) / n, 1),
             "p50_ms": round(p50, 1),
             "p95_ms": round(p95, 1),
+            "p99_ms": round(p99, 1),
             "max_ms": round(ordered[-1], 1),
         }
 
-    def get_summary(self):
-        monitors = self.get_monitored_urls()
+    def get_summary(self, org_id=None):
+        monitors = self.get_monitored_urls(org_id=org_id)
         active_monitors = [m for m in monitors if not m.get("paused")]
         total = len(monitors)
         operational = sum(1 for m in active_monitors if m.get("status") == "operational")

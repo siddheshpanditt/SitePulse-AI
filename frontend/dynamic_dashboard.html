@@ -805,6 +805,12 @@
             .content { padding: 1rem; }
             .hide-xs { display: none; }
         }
+        .chat-bubble { padding: 0.8rem 1rem; border-radius: 10px; border: 1px solid var(--border-subtle); font-size: 0.87rem; line-height: 1.55; margin-bottom: 0.65rem; }
+        .chat-bubble.user { background: var(--accent-soft); border-color: rgba(99,102,241,0.3); margin-left: 12%; }
+        .chat-bubble.assistant { background: var(--bg-elevated); margin-right: 6%; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; }
+        @media (max-width: 960px) { .grid-4 { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 600px) { .grid-4 { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
@@ -814,67 +820,82 @@
         <!-- Sidebar -->
         <aside class="sidebar" id="sidebar">
             <div class="sidebar-header">
-                <div class="brand">
+                <a href="/" class="brand" style="text-decoration:none;">
                     <div class="brand-icon">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
                     </div>
-                    <span>SitePulse AI</span>
-                </div>
+                    <span>SitePulse AI <span style="font-size:0.7rem;color:var(--accent-hover);">2.0</span></span>
+                </a>
+            </div>
+            <div style="padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--border-subtle);">
+                <select id="orgSwitcher" class="form-control" style="font-size:0.8rem;padding:0.42rem 0.6rem;" onchange="switchOrganization(this.value)">
+                    <option value="">Loading Workspace...</option>
+                </select>
             </div>
 
             <nav class="sidebar-nav">
-                <div class="nav-section-label">Observability</div>
+                <div class="nav-section-label">Core Observability</div>
                 <button class="nav-item active" data-view="overview" onclick="switchView('overview')">
-                    <span class="nav-item-left">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                        Overview
-                    </span>
+                    <span class="nav-item-left">📊 Overview</span>
                 </button>
                 <button class="nav-item" data-view="monitors" onclick="switchView('monitors')">
-                    <span class="nav-item-left">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                        Monitors
-                    </span>
+                    <span class="nav-item-left">🌐 Monitors</span>
                     <span class="nav-badge" id="navMonitorCount">0</span>
                 </button>
-                <button class="nav-item" data-view="incidents" onclick="switchView('incidents')">
-                    <span class="nav-item-left">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                        Incidents &amp; Alerts
-                    </span>
-                    <span class="nav-badge" id="navIncidentCount">0</span>
+                <button class="nav-item" data-view="api-testing" onclick="switchView('api-testing')">
+                    <span class="nav-item-left">🧪 API Testing</span>
+                </button>
+                <button class="nav-item" data-view="infrastructure" onclick="switchView('infrastructure')">
+                    <span class="nav-item-left">🖥️ Infrastructure &amp; SLA</span>
                 </button>
 
-                <div class="nav-section-label">Intelligence &amp; Ops</div>
+                <div class="nav-section-label">Containers, Logs &amp; AI</div>
+                <button class="nav-item" data-view="docker" onclick="switchView('docker')">
+                    <span class="nav-item-left">🐳 Docker Monitoring</span>
+                </button>
+                <button class="nav-item" data-view="logs" onclick="switchView('logs')">
+                    <span class="nav-item-left">📜 Logs Explorer</span>
+                </button>
                 <button class="nav-item" data-view="ai" onclick="switchView('ai')">
-                    <span class="nav-item-left">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg>
-                        AI Insights
-                    </span>
+                    <span class="nav-item-left">🧠 AI Insights</span>
                 </button>
-                <button class="nav-item" data-view="telemetry" onclick="switchView('telemetry')">
-                    <span class="nav-item-left">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-                        System Telemetry
-                    </span>
+                <button class="nav-item" data-view="copilot" onclick="switchView('copilot')">
+                    <span class="nav-item-left">🤖 AI Copilot</span>
                 </button>
+
+                <div class="nav-section-label">Reliability &amp; Mesh</div>
+                <button class="nav-item" data-view="incidents" onclick="switchView('incidents')">
+                    <span class="nav-item-left">🚨 Incidents</span>
+                    <span class="nav-badge" id="navIncidentCount">0</span>
+                </button>
+                <button class="nav-item" data-view="self-healing" onclick="switchView('self-healing')">
+                    <span class="nav-item-left">🛡️ Self-Healing</span>
+                </button>
+                <button class="nav-item" data-view="distributed" onclick="switchView('distributed')">
+                    <span class="nav-item-left">🗺️ Distributed Monitoring</span>
+                </button>
+                <button class="nav-item" data-view="otel" onclick="switchView('otel')">
+                    <span class="nav-item-left">🕸️ OpenTelemetry</span>
+                </button>
+                <button class="nav-item" data-view="deployments" onclick="switchView('deployments')">
+                    <span class="nav-item-left">🚀 Deployments</span>
+                </button>
+
+                <div class="nav-section-label">Governance</div>
                 <button class="nav-item" data-view="reports" onclick="switchView('reports')">
-                    <span class="nav-item-left">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                        Reports
-                    </span>
+                    <span class="nav-item-left">📄 Reports</span>
+                </button>
+                <button class="nav-item" data-view="team" onclick="switchView('team')">
+                    <span class="nav-item-left">👥 Team &amp; Organization</span>
                 </button>
                 <button class="nav-item" data-view="settings" onclick="switchView('settings')">
-                    <span class="nav-item-left">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                        Settings
-                    </span>
+                    <span class="nav-item-left">⚙️ Settings</span>
                 </button>
             </nav>
 
             <div class="sidebar-footer">
                 <div style="font-weight: 600; color: var(--text-secondary);" id="sidebarUser">admin</div>
-                <div class="mono" style="font-size: 0.72rem; margin-top: 2px;">SitePulse AI v2.0</div>
+                <div class="mono" style="font-size: 0.72rem; margin-top: 2px;" id="sidebarPlanBadge">SitePulse AI 2.0</div>
             </div>
         </aside>
 
@@ -895,7 +916,7 @@
                         <span class="dot"></span>
                         <span id="storageText">Checking DB...</span>
                     </span>
-                    <a href="/status-page" target="_blank" rel="noopener" class="btn btn-secondary btn-sm hide-xs" style="text-decoration: none;">Status Page ↗</a>
+                    <a href="/status-page" id="publicStatusLink" target="_blank" rel="noopener" class="btn btn-secondary btn-sm hide-xs" style="text-decoration: none;">Status Page ↗</a>
                     <button class="btn btn-primary btn-sm" onclick="openMonitorModal()">+ Add Monitor</button>
                     <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" title="Toggle theme">☀️</button>
                     <button class="btn btn-secondary btn-sm" onclick="logout()">Logout</button>
@@ -1055,6 +1076,38 @@
                         </div>
                         <div id="incidentsList"></div>
                     </div>
+
+                    <div class="card" style="margin-top:1.25rem;">
+                        <div class="card-header">
+                            <div class="card-title">Escalation &amp; Notification Rules</div>
+                        </div>
+                        <form id="notifRuleForm" class="grid-4" style="margin-bottom:1rem;align-items:end;">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">Rule Name</label>
+                                <input type="text" class="form-control" id="ruleName" placeholder="Critical Pager" required>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">Channel</label>
+                                <select class="form-control" id="ruleChannel">
+                                    <option value="email">Email</option>
+                                    <option value="telegram">Telegram</option>
+                                    <option value="slack">Slack Webhook</option>
+                                    <option value="discord">Discord Webhook</option>
+                                    <option value="webhook">Custom Webhook</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label class="form-label">Minimum Severity</label>
+                                <select class="form-control" id="ruleSeverity">
+                                    <option value="critical">Critical</option>
+                                    <option value="warning">Warning</option>
+                                    <option value="info">Info</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-primary">Add Rule</button>
+                        </form>
+                        <div id="notificationRulesList"></div>
+                    </div>
                 </section>
 
                 <!-- 4. AI INSIGHTS -->
@@ -1113,6 +1166,23 @@
                         </div>
                     </div>
 
+                    <div class="card" style="margin-bottom:1.25rem;">
+                        <div class="card-header">
+                            <div>
+                                <div class="card-title">Isolation Forest Anomaly Detection (Scikit-Learn)</div>
+                                <div style="font-size:0.78rem;color:var(--text-muted);" id="anomalyModelStatus">Evaluating telemetry samples...</div>
+                            </div>
+                            <span class="status-pill" id="anomalySeverityPill">Normal</span>
+                        </div>
+                        <div class="grid-4" style="margin-bottom:0.9rem;">
+                            <div><div class="kpi-label">Latest Score</div><div class="kpi-value mono" id="anomalyScoreVal">0.00</div></div>
+                            <div><div class="kpi-label">Collected Samples</div><div class="kpi-value mono" id="anomalySamplesVal">0</div></div>
+                            <div><div class="kpi-label">Total Anomalies</div><div class="kpi-value mono" id="anomalyTotalVal">0</div></div>
+                            <div><div class="kpi-label">Statistical vs Calibrated</div><div class="kpi-value mono" style="font-size:1rem;" id="aiCalibrationCompare">—</div></div>
+                        </div>
+                        <div id="anomalyHistoryList"></div>
+                    </div>
+
                     <div class="card">
                         <div class="card-header">
                             <div>
@@ -1127,16 +1197,16 @@
                     </div>
                 </section>
 
-                <!-- 5. SYSTEM TELEMETRY -->
-                <section class="view-section" id="view-telemetry">
+                <!-- 4. INFRASTRUCTURE & SLA ANALYTICS -->
+                <section class="view-section" id="view-infrastructure">
                     <div class="section-header">
                         <div>
-                            <h1 class="section-title">System Telemetry</h1>
-                            <p class="section-subtitle">Real-time host resource utilization, network I/O, and live event stream.</p>
+                            <h1 class="section-title">Infrastructure &amp; SLA Reliability</h1>
+                            <p class="section-subtitle">Real-time host resource utilization, SLA error budgets, MTTD/MTTR, and live telemetry stream.</p>
                         </div>
-                        <div style="display: flex; gap: 0.5rem;">
+                        <div style="display: flex; gap: 0.5rem; flex-wrap:wrap;">
                             <button class="btn btn-secondary" onclick="optimizeResources()">Optimize Resources</button>
-                            <button class="btn btn-primary" onclick="loadSystemInfo()">Refresh Host Info</button>
+                            <button class="btn btn-primary" onclick="loadSystemInfo(); loadSLAAnalytics();">Refresh Telemetry</button>
                         </div>
                     </div>
 
@@ -1168,12 +1238,392 @@
                         </div>
                     </div>
 
+                    <div class="card" style="margin-bottom:1.25rem;">
+                        <div class="card-header">
+                            <div class="card-title">SLA &amp; Error Budget Analytics</div>
+                            <span class="status-pill live" id="slaTargetBadge">Target 99.9%</span>
+                        </div>
+                        <div class="grid-4" id="slaMetricsGrid">
+                            <div><div class="kpi-label">Achieved Availability</div><div class="kpi-value mono" id="slaUptimeVal">100.00%</div></div>
+                            <div><div class="kpi-label">Error Budget Left</div><div class="kpi-value mono" id="slaBudgetVal">— min</div></div>
+                            <div><div class="kpi-label">MTTD (Mean Detect)</div><div class="kpi-value mono" id="slaMttdVal">— min</div></div>
+                            <div><div class="kpi-label">MTTR (Mean Resolve)</div><div class="kpi-value mono" id="slaMttrVal">— min</div></div>
+                        </div>
+                    </div>
+
                     <div class="card">
                         <div class="card-header">
                             <div class="card-title">Live Telemetry Stream</div>
                             <button class="btn btn-secondary btn-sm" onclick="clearLogs()">Clear View</button>
                         </div>
                         <div class="terminal" id="liveLogsTerminal"></div>
+                    </div>
+                </section>
+
+                <!-- 3. API TESTING ENGINE -->
+                <section class="view-section" id="view-api-testing">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">API Testing Engine</h1>
+                            <p class="section-subtitle">Execute and schedule multi-method HTTP/REST tests with header, query, auth token, and JSON assertions.</p>
+                        </div>
+                        <button class="btn btn-secondary" onclick="loadApiTests()">Refresh Tests</button>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Request Builder &amp; Assertions</div></div>
+                            <form id="apiTestForm">
+                                <div class="grid-2" style="margin-bottom:0;">
+                                    <div class="form-group">
+                                        <label class="form-label">Test Name</label>
+                                        <input type="text" class="form-control" id="apiTestName" placeholder="Health API Check" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Method</label>
+                                        <select class="form-control" id="apiTestMethod">
+                                            <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Target URL</label>
+                                    <input type="url" class="form-control" id="apiTestUrl" placeholder="https://httpbin.org/get" required>
+                                </div>
+                                <div class="grid-2" style="margin-bottom:0;">
+                                    <div class="form-group">
+                                        <label class="form-label">Expected Status</label>
+                                        <input type="number" class="form-control" id="apiTestExpectedStatus" value="200">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Bearer Token (optional)</label>
+                                        <input type="password" class="form-control" id="apiTestToken" placeholder="Optional auth token">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">JSON Body (POST/PUT/PATCH)</label>
+                                    <textarea class="form-control mono" id="apiTestBody" rows="3" placeholder='{"ping": true}'></textarea>
+                                </div>
+                                <div class="grid-2" style="margin-bottom:0;">
+                                    <div class="form-group">
+                                        <label class="form-label">Expected JSON Path (e.g. args.env)</label>
+                                        <input type="text" class="form-control mono" id="apiTestJsonPath" placeholder="optional">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Expected JSON Value</label>
+                                        <input type="text" class="form-control mono" id="apiTestJsonVal" placeholder="optional">
+                                    </div>
+                                </div>
+                                <div style="display:flex;gap:0.5rem;">
+                                    <button type="button" class="btn btn-secondary" onclick="executeAdhocApiTest()">Run Once</button>
+                                    <button type="submit" class="btn btn-primary">Save Scheduled Test</button>
+                                </div>
+                            </form>
+                            <div id="apiTestResultBox" style="margin-top:1rem;"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Saved API Tests</div></div>
+                            <div id="savedApiTestsList"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 5. DOCKER MONITORING -->
+                <section class="view-section" id="view-docker">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">Docker Container Monitoring</h1>
+                            <p class="section-subtitle">Real-time container resource telemetry, restart counts, crash inspection, and guarded recovery.</p>
+                        </div>
+                        <button class="btn btn-primary" onclick="loadDockerContainers()">Refresh Containers</button>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title">Docker Daemon Status</div>
+                            <span class="status-pill" id="dockerStatusPill">Checking...</span>
+                        </div>
+                        <div id="dockerContainersList"></div>
+                    </div>
+                </section>
+
+                <!-- 6. LOGS EXPLORER -->
+                <section class="view-section" id="view-logs">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">AI Log Intelligence Explorer</h1>
+                            <p class="section-subtitle">Centralized log ingestion, duplicate error clustering, severity classification, and AI root-cause explanations.</p>
+                        </div>
+                        <button class="btn btn-primary" onclick="loadLogsExplorer()">Refresh Logs</button>
+                    </div>
+                    <div class="grid-2" style="margin-bottom:1.25rem;">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Ingest Application / Server Log</div></div>
+                            <form id="ingestLogForm">
+                                <div class="grid-2" style="margin-bottom:0;">
+                                    <div class="form-group">
+                                        <label class="form-label">Service</label>
+                                        <input type="text" class="form-control" id="logServiceInput" value="checkout-api">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Source</label>
+                                        <select class="form-control" id="logSourceInput">
+                                            <option value="application">application</option>
+                                            <option value="server">server</option>
+                                            <option value="database">database</option>
+                                            <option value="docker">docker</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Message</label>
+                                    <input type="text" class="form-control" id="logMsgInput" placeholder="Database connection timeout after 5000ms" required>
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-sm">Ingest &amp; Classify Log</button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Error Groups &amp; AI Explanation</div></div>
+                            <div id="logGroupsList"></div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title">Search &amp; Filter Logs</div>
+                            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+                                <input type="text" class="form-control" id="logSearchInput" style="width:200px;padding:0.4rem 0.65rem;" placeholder="Search message..." oninput="loadLogsExplorer()">
+                                <select class="form-control" id="logSeverityFilter" style="width:120px;padding:0.4rem 0.65rem;" onchange="loadLogsExplorer()">
+                                    <option value="ALL">All Levels</option>
+                                    <option value="CRITICAL">CRITICAL</option>
+                                    <option value="ERROR">ERROR</option>
+                                    <option value="WARNING">WARNING</option>
+                                    <option value="INFO">INFO</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="logsQueryList"></div>
+                    </div>
+                </section>
+
+                <!-- 8. AI COPILOT -->
+                <section class="view-section" id="view-copilot">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">AI Infrastructure Copilot</h1>
+                            <p class="section-subtitle">Grounded conversational assistant querying real monitors, incidents, telemetry, SLA budgets, and logs.</p>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-bottom:1rem;">
+                            <button class="filter-pill" onclick="askCopilot('Why is my website slow?')">Why is my website slow?</button>
+                            <button class="filter-pill" onclick="askCopilot('Analyse my infrastructure health')">Analyse infrastructure health</button>
+                            <button class="filter-pill" onclick="askCopilot('Show recent critical incidents')">Recent critical incidents</button>
+                            <button class="filter-pill" onclick="askCopilot('Predict potential failures')">Predict potential failures</button>
+                            <button class="filter-pill" onclick="askCopilot('Explain recent server logs')">Explain recent logs</button>
+                        </div>
+                        <div id="copilotMessages" style="max-height:420px;overflow-y:auto;margin-bottom:1rem;padding-right:0.25rem;">
+                            <div class="chat-bubble assistant">Hello! Ask me about current latency, incidents, error rates, failure risk, deployments, or logs. All answers are grounded in your tenant telemetry.</div>
+                        </div>
+                        <form id="copilotForm" style="display:flex;gap:0.5rem;">
+                            <input type="text" class="form-control" id="copilotInput" placeholder="Ask about your infrastructure..." required>
+                            <button type="submit" class="btn btn-primary" id="copilotSendBtn">Ask Copilot</button>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- 10. AUTONOMOUS SELF-HEALING -->
+                <section class="view-section" id="view-self-healing">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">Autonomous Self-Healing Control Plane</h1>
+                            <p class="section-subtitle">Allowlisted 10-step recovery workflows with cooldowns, verification, rollback, human approval, and kill switch.</p>
+                        </div>
+                        <div style="display:flex;gap:0.5rem;">
+                            <button class="btn btn-danger" id="killSwitchBtn" onclick="toggleKillSwitch()">Toggle Kill Switch</button>
+                            <button class="btn btn-secondary" onclick="loadHealingOverview()">Refresh</button>
+                        </div>
+                    </div>
+                    <div class="grid-2" style="margin-bottom:1.25rem;">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Trigger Allowlisted Recovery Workflow</div></div>
+                            <form id="triggerHealForm">
+                                <div class="form-group">
+                                    <label class="form-label">Issue Scenario</label>
+                                    <select class="form-control" id="healIssueType">
+                                        <option value="memory_pressure">memory_pressure (Clear Cache)</option>
+                                        <option value="high_cpu">high_cpu (Restart Unhealthy Worker)</option>
+                                        <option value="endpoint_degraded">endpoint_degraded (Trigger Health Check)</option>
+                                        <option value="container_unhealthy">container_unhealthy (Restart Container — Approval Required)</option>
+                                        <option value="service_retry">service_retry (Retry Failed Service)</option>
+                                    </select>
+                                </div>
+                                <label style="display:flex;align-items:center;gap:0.45rem;font-size:0.84rem;color:var(--text-secondary);margin-bottom:0.9rem;">
+                                    <input type="checkbox" id="healForceApproval"> Require explicit human approval gate before execution
+                                </label>
+                                <button type="submit" class="btn btn-primary">Launch Recovery Workflow</button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <div class="card-title">Allowlisted Safety Controls</div>
+                                <span class="status-pill live" id="healingKillBadge">Kill Switch OFF</span>
+                            </div>
+                            <div id="healingAllowlistBox" style="font-size:0.84rem;color:var(--text-secondary);"></div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header"><div class="card-title">Workflow Execution &amp; Approval Audit History</div></div>
+                        <div id="healingWorkflowsList"></div>
+                    </div>
+                </section>
+
+                <!-- 11. DISTRIBUTED GLOBAL MONITORING -->
+                <section class="view-section" id="view-distributed">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">Distributed Global Monitoring</h1>
+                            <p class="section-subtitle">Regional availability, latency comparison, DNS resolution, and multi-region probe execution.</p>
+                        </div>
+                        <button class="btn btn-primary" onclick="loadDistributedOverview()">Refresh Regions</button>
+                    </div>
+                    <div class="card" style="margin-bottom:1.25rem;">
+                        <div class="card-header"><div class="card-title">Global Monitoring Network Map</div></div>
+                        <svg viewBox="0 0 900 260" style="width:100%;height:auto;background:var(--bg-elevated);border-radius:10px;border:1px solid var(--border-subtle);">
+                            <path d="M90,90 Q170,60 240,105 T390,85 Q480,65 560,110 T760,135" fill="none" stroke="rgba(99,102,241,0.25)" stroke-width="2" stroke-dasharray="5,5"/>
+                            <g transform="translate(210,110)"><circle r="9" fill="#10b981"/><text y="24" text-anchor="middle" fill="#94a3b8" font-size="12">USA (Virginia)</text></g>
+                            <g transform="translate(435,85)"><circle r="9" fill="#6366f1"/><text y="24" text-anchor="middle" fill="#94a3b8" font-size="12">Europe (Frankfurt)</text></g>
+                            <g transform="translate(605,130)"><circle r="9" fill="#06b6d4"/><text y="24" text-anchor="middle" fill="#94a3b8" font-size="12">India (Mumbai)</text></g>
+                            <g transform="translate(715,160)"><circle r="9" fill="#f59e0b"/><text y="24" text-anchor="middle" fill="#94a3b8" font-size="12">Singapore</text></g>
+                        </svg>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Run Regional Probe</div></div>
+                            <form id="distributedProbeForm">
+                                <div class="form-group">
+                                    <label class="form-label">Target URL</label>
+                                    <input type="url" class="form-control" id="distProbeUrl" placeholder="https://google.com" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">Region</label>
+                                    <select class="form-control" id="distProbeRegion">
+                                        <option value="india">India (ap-south-1)</option>
+                                        <option value="usa">USA (us-east-1)</option>
+                                        <option value="europe">Europe (eu-central-1)</option>
+                                        <option value="singapore">Singapore (ap-southeast-1)</option>
+                                    </select>
+                                </div>
+                                <button type="submit" class="btn btn-primary">Execute Probe</button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Regional Latency Comparison</div></div>
+                            <div id="distributedRegionsList"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 12. OPENTELEMETRY -->
+                <section class="view-section" id="view-otel">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">OpenTelemetry &amp; Service Dependencies</h1>
+                            <p class="section-subtitle">Distributed trace spans, request latency, error rates, and internal dependency map.</p>
+                        </div>
+                        <div style="display:flex;gap:0.5rem;">
+                            <button class="btn btn-secondary" onclick="emitTestTrace()">Emit Test Trace</button>
+                            <button class="btn btn-primary" onclick="loadOtelOverview()">Refresh Traces</button>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Service Dependency Nodes &amp; Edges</div></div>
+                            <div id="otelGraphList"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Recent Instrumented Spans</div></div>
+                            <div id="otelTracesList"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 13. DEPLOYMENTS INTELLIGENCE -->
+                <section class="view-section" id="view-deployments">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">Deployment Intelligence</h1>
+                            <p class="section-subtitle">Track releases, measure pre/post deployment error &amp; latency changes, and detect regressions.</p>
+                        </div>
+                        <button class="btn btn-secondary" onclick="loadDeployments()">Refresh</button>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Record Release Deployment</div></div>
+                            <form id="deploymentForm">
+                                <div class="grid-2" style="margin-bottom:0;">
+                                    <div class="form-group"><label class="form-label">Version</label><input type="text" class="form-control" id="depVersion" placeholder="v2.4.1" required></div>
+                                    <div class="form-group"><label class="form-label">Environment</label><select class="form-control" id="depEnv"><option>production</option><option>staging</option></select></div>
+                                </div>
+                                <div class="form-group"><label class="form-label">Service</label><input type="text" class="form-control" id="depService" value="sitepulse-api"></div>
+                                <div class="form-group"><label class="form-label">Notes</label><input type="text" class="form-control" id="depNotes" placeholder="Cache optimization release"></div>
+                                <button type="submit" class="btn btn-primary">Record Deployment</button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Deployment History &amp; Regression Detection</div></div>
+                            <div id="deploymentsList"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 15. TEAM & ORGANIZATION (RBAC, BILLING, API KEYS, AUDIT) -->
+                <section class="view-section" id="view-team">
+                    <div class="section-header">
+                        <div>
+                            <h1 class="section-title">Team, Multi-Tenancy, API Keys &amp; Billing</h1>
+                            <p class="section-subtitle">Manage organizations, projects, RBAC roles, scoped API keys, SaaS subscription tiers, and audit logs.</p>
+                        </div>
+                        <button class="btn btn-secondary" onclick="loadTeamOverview()">Refresh Workspace</button>
+                    </div>
+                    <div class="grid-3" style="margin-bottom:1.25rem;">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Plan &amp; Quotas</div><span class="status-pill live" id="teamPlanPill">PRO</span></div>
+                            <div id="teamUsageBox" style="font-size:0.84rem;color:var(--text-secondary);margin-bottom:0.85rem;"></div>
+                            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+                                <select class="form-control" id="teamPlanSelect" style="width:140px;padding:0.35rem 0.5rem;">
+                                    <option value="FREE">FREE</option><option value="PRO">PRO</option><option value="BUSINESS">BUSINESS</option><option value="ENTERPRISE">ENTERPRISE</option>
+                                </select>
+                                <button class="btn btn-primary btn-sm" onclick="changeOrgPlan()">Update Plan</button>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Create Organization</div></div>
+                            <form id="createOrgForm">
+                                <div class="form-group"><label class="form-label">Organization Name</label><input type="text" class="form-control" id="newOrgName" placeholder="Acme Cloud Ops" required></div>
+                                <button type="submit" class="btn btn-primary btn-sm">Create Organization</button>
+                            </form>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Invite Member / API Key</div></div>
+                            <form id="inviteForm" style="display:flex;gap:0.4rem;margin-bottom:0.75rem;">
+                                <input type="email" class="form-control" id="inviteEmail" placeholder="sre@acme.dev" required>
+                                <select class="form-control" id="inviteRole" style="width:110px;"><option value="developer">developer</option><option value="admin">admin</option><option value="viewer">viewer</option></select>
+                                <button type="submit" class="btn btn-secondary btn-sm">Invite</button>
+                            </form>
+                            <form id="apiKeyForm" style="display:flex;gap:0.4rem;">
+                                <input type="text" class="form-control" id="apiKeyName" placeholder="CI/CD Key" required>
+                                <button type="submit" class="btn btn-primary btn-sm">Create Key</button>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Members, RBAC &amp; API Keys</div></div>
+                            <div id="teamMembersList"></div>
+                            <div style="border-top:1px solid var(--border-subtle);margin-top:1rem;padding-top:0.85rem;" id="teamApiKeysList"></div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header"><div class="card-title">Tenant Security Audit Trail</div></div>
+                            <div id="teamAuditList"></div>
+                        </div>
                     </div>
                 </section>
 
@@ -1280,10 +1730,11 @@
 
                             <div style="border-top: 1px solid var(--border-subtle); padding-top: 1rem;">
                                 <div class="card-header" style="margin-bottom: 0.5rem;">
-                                    <div class="card-title">Database &amp; Primary Target</div>
+                                    <div class="card-title">Database &amp; Platform Architecture</div>
                                     <button class="btn btn-secondary btn-sm" onclick="inspectPrimaryTarget()">Inspect Target</button>
                                 </div>
                                 <div id="settingsStorageInfo" style="font-size: 0.84rem; color: var(--text-secondary);"></div>
+                                <div id="architectureStatusBox" style="margin-top:0.65rem;font-size:0.82rem;color:var(--text-secondary);"></div>
                                 <div id="advancedDiagnostics" style="margin-top: 0.75rem; font-size: 0.82rem;"></div>
                             </div>
                         </div>
@@ -1379,7 +1830,10 @@
     <script>
         const state = {
             token: localStorage.getItem('authToken'),
+            refreshToken: localStorage.getItem('refreshToken'),
             username: localStorage.getItem('username') || 'user',
+            activeOrgId: localStorage.getItem('activeOrgId') || '',
+            organizations: [],
             monitors: [],
             incidents: [],
             dailyReports: [],
@@ -1395,7 +1849,7 @@
         };
 
         if (!state.token) {
-            window.location.href = '/';
+            window.location.href = '/login';
         }
 
         document.getElementById('sidebarUser').textContent = state.username;
@@ -1449,16 +1903,38 @@
         }
 
         async function apiFetch(url, options = {}) {
-            const headers = Object.assign({}, options.headers || {}, {
-                'Authorization': `Bearer ${state.token}`
-            });
-            if (options.body && !headers['Content-Type']) {
-                headers['Content-Type'] = 'application/json';
+            const makeHeaders = () => {
+                const headers = Object.assign({}, options.headers || {}, {
+                    'Authorization': `Bearer ${state.token}`
+                });
+                if (state.activeOrgId) {
+                    headers['X-Organization-Id'] = state.activeOrgId;
+                }
+                if (options.body && !headers['Content-Type']) {
+                    headers['Content-Type'] = 'application/json';
+                }
+                return headers;
+            };
+            let res = await fetch(url, Object.assign({}, options, { headers: makeHeaders() }));
+            if (res.status === 401 && state.refreshToken && !url.includes('/auth/refresh')) {
+                const r = await fetch('/auth/refresh', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${state.refreshToken}` },
+                    body: JSON.stringify({ refresh_token: state.refreshToken })
+                });
+                if (r.ok) {
+                    const rd = await r.json();
+                    if (rd.access_token) {
+                        state.token = rd.access_token;
+                        localStorage.setItem('authToken', rd.access_token);
+                        res = await fetch(url, Object.assign({}, options, { headers: makeHeaders() }));
+                    }
+                }
             }
-            const res = await fetch(url, Object.assign({}, options, { headers }));
             if (res.status === 401) {
                 localStorage.removeItem('authToken');
-                window.location.href = '/';
+                localStorage.removeItem('refreshToken');
+                window.location.href = '/login';
                 throw new Error('Session expired');
             }
             return res;
@@ -1466,7 +1942,8 @@
 
         function logout() {
             localStorage.removeItem('authToken');
-            window.location.href = '/';
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login';
         }
 
         function toggleSidebar(open) {
@@ -1475,6 +1952,7 @@
         }
 
         function switchView(viewName) {
+            if (viewName === 'telemetry') viewName = 'infrastructure';
             document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
             document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
             const section = document.getElementById(`view-${viewName}`);
@@ -1485,19 +1963,36 @@
             const titles = {
                 overview: 'Overview',
                 monitors: 'Monitors',
-                incidents: 'Incidents & Alerts',
-                ai: 'AI Insights & Self-Healing',
-                telemetry: 'System Telemetry',
+                'api-testing': 'API Testing Engine',
+                infrastructure: 'Infrastructure & SLA',
+                docker: 'Docker Container Monitoring',
+                logs: 'Logs Explorer',
+                ai: 'AI Insights & Anomaly Detection',
+                copilot: 'AI Infrastructure Copilot',
+                incidents: 'Incidents & Escalation Rules',
+                'self-healing': 'Autonomous Self-Healing',
+                distributed: 'Distributed Global Monitoring',
+                otel: 'OpenTelemetry Traces & Dependencies',
+                deployments: 'Deployment Intelligence',
                 reports: 'Uptime & SLA Reports',
-                settings: 'Settings & Integrations'
+                team: 'Team, RBAC, API Keys & Billing',
+                settings: 'Settings & Architecture'
             };
             document.getElementById('topbarTitle').textContent = titles[viewName] || 'Overview';
             toggleSidebar(false);
 
-            if (viewName === 'incidents') loadIncidents();
+            if (viewName === 'api-testing') loadApiTests();
+            if (viewName === 'infrastructure') { loadSystemInfo(); loadSLAAnalytics(); }
+            if (viewName === 'docker') loadDockerContainers();
+            if (viewName === 'logs') loadLogsExplorer();
+            if (viewName === 'incidents') { loadIncidents(); loadNotificationRules(); }
             if (viewName === 'ai') loadAIInsights();
-            if (viewName === 'telemetry') loadSystemInfo();
+            if (viewName === 'self-healing') loadHealingOverview();
+            if (viewName === 'distributed') loadDistributedOverview();
+            if (viewName === 'otel') loadOtelOverview();
+            if (viewName === 'deployments') loadDeployments();
             if (viewName === 'reports') loadReports();
+            if (viewName === 'team') loadTeamOverview();
             if (viewName === 'settings') loadSettings();
         }
 
@@ -1715,6 +2210,7 @@
         // Initial Bootstrap
         async function bootstrapDashboard() {
             try {
+                await loadTeamOverview();
                 const [statusRes, monitorsRes] = await Promise.all([
                     apiFetch('/status'),
                     apiFetch('/monitored-urls')
@@ -2221,10 +2717,16 @@
                         <div style="font-size: 0.84rem; color: var(--text-secondary); margin-top: 0.3rem;">${escapeHtml(inc.message)}</div>
                         <div class="mono" style="font-size: 0.74rem; color: var(--text-muted); margin-top: 0.25rem;">
                             Source: ${escapeHtml(inc.source)} &bull; Opened ${formatRelativeTime(inc.created_at)}
+                            ${inc.assigned_to ? ` • Assigned: ${escapeHtml(inc.assigned_to)}` : ''}
+                            ${inc.acknowledged_by ? ` • Ack: ${escapeHtml(inc.acknowledged_by)}` : ''}
                             ${inc.resolved_at ? ` • Resolved ${formatRelativeTime(inc.resolved_at)}` : ''}
                         </div>
                     </div>
-                    ${inc.status !== 'resolved' ? `<button class="btn btn-success btn-sm" onclick="resolveIncident('${escapeHtml(inc.id)}')">Mark Resolved</button>` : ''}
+                    <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                        ${inc.status !== 'resolved' ? `<button class="btn btn-secondary btn-sm" onclick="ackIncident('${escapeHtml(inc.id)}')">Ack</button>` : ''}
+                        <button class="btn btn-secondary btn-sm" onclick="postmortemIncident('${escapeHtml(inc.id)}')">Postmortem</button>
+                        ${inc.status !== 'resolved' ? `<button class="btn btn-success btn-sm" onclick="resolveIncident('${escapeHtml(inc.id)}')">Resolve</button>` : ''}
+                    </div>
                 </div>
             `).join('');
         }
@@ -2262,10 +2764,11 @@
 
         async function loadAIInsights() {
             try {
-                const [predRes, healRes, statusRes] = await Promise.all([
+                const [predRes, healRes, statusRes, anomRes] = await Promise.all([
                     apiFetch('/ai/prediction'),
                     apiFetch('/ai/healing-stats'),
-                    apiFetch('/status')
+                    apiFetch('/status'),
+                    apiFetch('/api/v2/ai/anomalies')
                 ]);
 
                 if (predRes.ok) {
@@ -2274,16 +2777,35 @@
                     const color = pct >= 70 ? 'var(--rose)' : pct >= 40 ? 'var(--amber)' : 'var(--emerald)';
                     document.getElementById('aiProbValue').textContent = `${pct}%`;
                     document.getElementById('aiProbValue').style.color = color;
-                    document.getElementById('aiConfidenceBadge').textContent = `${p.confidence || 'low'} confidence`;
+                    document.getElementById('aiConfidenceBadge').textContent = `${p.confidence || 'low'} confidence (${p.confidence_pct || 0}%)`;
                     document.getElementById('aiRecommendation').textContent = p.recommendation || 'Collecting baseline telemetry...';
                     document.getElementById('aiRiskMeter').style.width = `${pct}%`;
                     document.getElementById('aiRiskMeter').style.background = color;
+                    const cmp = document.getElementById('aiCalibrationCompare');
+                    if (cmp) cmp.textContent = `Stat ${p.statistical_risk_score ?? 0} / Prob ${pct}%`;
 
                     const factors = p.factors || [];
                     document.getElementById('aiFactorsList').innerHTML = factors.length
                         ? `<ul style="padding-left: 1.1rem;">${factors.map(f => `<li>${escapeHtml(f)}</li>`).join('')}</ul>`
                         : '<span style="color: var(--text-muted);">No elevated risk factors detected.</span>';
                     renderOverviewAI(p);
+                }
+
+                if (anomRes && anomRes.ok) {
+                    const a = await anomRes.json();
+                    const cur = a.current || {};
+                    const pill = document.getElementById('anomalySeverityPill');
+                    const sev = cur.severity || 'none';
+                    pill.textContent = cur.status === 'insufficient_data' ? 'Training Baseline' : sev.toUpperCase();
+                    pill.className = sev === 'critical' ? 'status-pill down' : (sev === 'high' || sev === 'medium') ? 'status-pill warn' : 'status-pill live';
+                    document.getElementById('anomalyModelStatus').textContent = cur.explanation || 'IsolationForest active on host + endpoint telemetry';
+                    document.getElementById('anomalyScoreVal').textContent = Number(cur.anomaly_score || 0).toFixed(1);
+                    document.getElementById('anomalySamplesVal').textContent = `${cur.samples_collected ?? 0}/${cur.samples_required ?? 20}`;
+                    const hist = a.anomalies || [];
+                    document.getElementById('anomalyTotalVal').textContent = hist.length;
+                    document.getElementById('anomalyHistoryList').innerHTML = hist.length
+                        ? hist.slice(0, 5).map(item => `<div class="timeline-item"><div><strong>${escapeHtml((item.severity || 'medium').toUpperCase())}</strong> <span class="mono">score ${item.anomaly_score}</span><div style="font-size:0.8rem;color:var(--text-secondary);">${escapeHtml(item.explanation || '')}</div></div><span class="mono" style="font-size:0.74rem;color:var(--text-muted);">${formatRelativeTime(item.detected_at)}</span></div>`).join('')
+                        : '<div class="empty-state">No anomalies recorded yet. System learns baseline after 20 samples.</div>';
                 }
 
                 if (healRes.ok) {
@@ -2590,9 +3112,533 @@
                     <div style="margin-top: 0.25rem;">Primary Target: <span class="mono">${escapeHtml(cfg.deployment_url || '—')}</span></div>
                     ${st.error ? `<div style="margin-top: 0.25rem; color: var(--amber);">Note: ${escapeHtml(st.error)}</div>` : ''}
                 `;
+                const archRes = await apiFetch('/api/v2/system/architecture-status');
+                if (archRes.ok) {
+                    const arch = await archRes.json();
+                    document.getElementById('architectureStatusBox').innerHTML = `
+                        <div>Queue Engine: <strong>${escapeHtml(arch.queue?.mode || 'gevent')}</strong> &bull; Docker SDK: <strong>${arch.docker_available ? 'Connected' : 'Unavailable'}</strong></div>
+                        <div style="margin-top:0.2rem;">LLM Copilot: <strong>${arch.llm_configured ? escapeHtml(arch.llm_model) : 'Deterministic Grounded Mode'}</strong> &bull; OTel Spans: <span class="mono">${arch.otel?.total_spans ?? 0}</span></div>
+                    `;
+                }
             } catch (err) {
                 console.error(err);
             }
+        }
+
+        // ============================================================
+        // SitePulse AI 2.0 Console Controllers (API Tests, Docker, Logs,
+        // Copilot, Self-Healing, Distributed, OTel, Deployments, SLA, Orgs)
+        // ============================================================
+        async function loadSLAAnalytics() {
+            try {
+                const res = await apiFetch('/api/v2/sla/analytics?days=30');
+                if (!res.ok) return;
+                const d = await res.json();
+                document.getElementById('slaTargetBadge').textContent = `Target ${d.sla_target}% (${d.sla_compliant ? 'Compliant' : 'Breached'})`;
+                document.getElementById('slaUptimeVal').textContent = `${d.uptime_percentage}%`;
+                document.getElementById('slaBudgetVal').textContent = `${d.error_budget_remaining_minutes} min`;
+                document.getElementById('slaMttdVal').textContent = `${d.mttd_minutes} min`;
+                document.getElementById('slaMttrVal').textContent = `${d.mttr_minutes} min`;
+            } catch (e) { console.error(e); }
+        }
+
+        async function loadApiTests() {
+            const res = await apiFetch('/api/v2/api-tests');
+            if (!res.ok) return;
+            const data = await res.json();
+            const tests = data.tests || [];
+            const box = document.getElementById('savedApiTestsList');
+            box.innerHTML = tests.length ? tests.map(t => `
+                <div class="timeline-item">
+                    <div>
+                        <div style="font-weight:600;"><span class="mono">${escapeHtml(t.method)}</span> ${escapeHtml(t.name)}</div>
+                        <div class="mono" style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(t.url)} (exp ${t.expected_status})</div>
+                        ${t.last_result ? `<div style="font-size:0.76rem;color:${t.last_result.passed ? 'var(--emerald)' : 'var(--rose)'};">Last: ${t.last_result.passed ? 'PASSED' : 'FAILED'} • HTTP ${t.last_result.status_code} (${t.last_result.latency_ms ?? t.last_result.response_time_ms ?? 0}ms)</div>` : ''}
+                    </div>
+                    <div style="display:flex;gap:0.35rem;">
+                        <button class="btn btn-secondary btn-sm" onclick="runSavedApiTest('${escapeHtml(t.id)}')">Run</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteApiTest('${escapeHtml(t.id)}')">Del</button>
+                    </div>
+                </div>
+            `).join('') : '<div class="empty-state">No saved API tests yet.</div>';
+        }
+
+        function _readApiTestPayload() {
+            let jsonBody = null;
+            const rawBody = (document.getElementById('apiTestBody').value || '').trim();
+            if (rawBody) {
+                try { jsonBody = JSON.parse(rawBody); } catch (e) { showToast('Invalid JSON body', 'error'); throw e; }
+            }
+            const jpath = document.getElementById('apiTestJsonPath').value.trim();
+            const tok = document.getElementById('apiTestToken').value.trim();
+            return {
+                name: document.getElementById('apiTestName').value.trim(),
+                method: document.getElementById('apiTestMethod').value,
+                url: document.getElementById('apiTestUrl').value.trim(),
+                expected_status: Number(document.getElementById('apiTestExpectedStatus').value || 200),
+                auth_type: tok ? 'bearer' : 'none',
+                auth_token: tok || undefined,
+                body: jsonBody,
+                expected_json_key: jpath || undefined
+            };
+        }
+
+        async function executeAdhocApiTest() {
+            try {
+                const payload = _readApiTestPayload();
+                const res = await apiFetch('/api/v2/api-tests/execute', { method: 'POST', body: JSON.stringify(payload) });
+                const d = await res.json();
+                document.getElementById('apiTestResultBox').innerHTML = `
+                    <div class="timeline-item">
+                        <div><strong>${d.passed ? 'PASSED' : 'FAILED'}</strong> &bull; HTTP ${d.status_code || 0} &bull; ${d.latency_ms ?? d.response_time_ms ?? 0}ms
+                        ${d.error ? `<div style="color:var(--rose);font-size:0.8rem;">${escapeHtml(d.error)}</div>` : ''}
+                        </div>
+                    </div>`;
+            } catch (e) { showToast(e.message, 'error'); }
+        }
+
+        document.getElementById('apiTestForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            try {
+                const payload = _readApiTestPayload();
+                const res = await apiFetch('/api/v2/api-tests', { method: 'POST', body: JSON.stringify(payload) });
+                const d = await res.json();
+                showToast(d.error || 'API test saved', res.ok ? 'success' : 'error');
+                if (res.ok) await loadApiTests();
+            } catch (err) { showToast(err.message, 'error'); }
+        });
+
+        async function runSavedApiTest(id) {
+            const res = await apiFetch(`/api/v2/api-tests/${encodeURIComponent(id)}/run`, { method: 'POST' });
+            const d = await res.json();
+            const r = d.result || d;
+            showToast(r.passed ? `Passed (${r.latency_ms ?? r.response_time_ms ?? 0}ms)` : (r.error || 'Assertions failed'), r.passed ? 'success' : 'error');
+            loadApiTests();
+        }
+
+        async function deleteApiTest(id) {
+            const res = await apiFetch(`/api/v2/api-tests/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            if (res.ok) loadApiTests();
+        }
+
+        async function loadDockerContainers() {
+            const res = await apiFetch('/api/v2/docker/containers');
+            if (!res.ok) return;
+            const d = await res.json();
+            const pill = document.getElementById('dockerStatusPill');
+            pill.textContent = d.available ? `${d.count} Containers` : 'Daemon Unavailable';
+            pill.className = d.available ? 'status-pill live' : 'status-pill warn';
+            const list = document.getElementById('dockerContainersList');
+            if (!d.available) {
+                list.innerHTML = `<div class="empty-state">${escapeHtml(d.error || 'Docker daemon socket is not mounted in this environment.')}</div>`;
+                return;
+            }
+            const items = d.containers || [];
+            list.innerHTML = items.length ? items.map(c => `
+                <div class="timeline-item">
+                    <div>
+                        <strong>${escapeHtml(c.name)}</strong> <span class="mono" style="font-size:0.76rem;color:var(--text-muted);">${escapeHtml(c.image)}</span>
+                        <div style="font-size:0.8rem;color:var(--text-secondary);">Status: ${escapeHtml(c.status)} &bull; CPU ${c.cpu_percent ?? 0}% &bull; RAM ${c.memory_mb ?? 0}MB &bull; Restarts ${c.restarts ?? 0}</div>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" onclick="restartDockerContainer('${escapeHtml(c.id)}')">Request Restart</button>
+                </div>
+            `).join('') : '<div class="empty-state">No running Docker containers detected.</div>';
+        }
+
+        async function restartDockerContainer(id) {
+            const res = await apiFetch(`/api/v2/docker/containers/${encodeURIComponent(id)}/restart`, { method: 'POST' });
+            const d = await res.json();
+            showToast(d.message || d.error || 'Restart handled', res.ok ? 'success' : 'error');
+        }
+
+        async function loadLogsExplorer() {
+            const q = encodeURIComponent(document.getElementById('logSearchInput')?.value || '');
+            const sev = encodeURIComponent(document.getElementById('logSeverityFilter')?.value || 'ALL');
+            const [logsRes, groupsRes] = await Promise.all([
+                apiFetch(`/api/v2/logs?search=${q}&severity=${sev}`),
+                apiFetch('/api/v2/logs/groups?hours=24')
+            ]);
+            if (logsRes.ok) {
+                const ld = await logsRes.json();
+                const el = document.getElementById('logsQueryList');
+                el.innerHTML = (ld.logs || []).length ? ld.logs.slice(0, 40).map(l => `
+                    <div class="timeline-item">
+                        <div>
+                            <span class="status-pill ${l.severity === 'CRITICAL' || l.severity === 'ERROR' ? 'down' : l.severity === 'WARNING' ? 'warn' : 'live'}">${escapeHtml(l.severity)}</span>
+                            <strong style="margin-left:0.4rem;">${escapeHtml(l.service)}</strong>
+                            <div class="mono" style="font-size:0.8rem;margin-top:0.25rem;">${escapeHtml(l.message)}</div>
+                        </div>
+                        <span class="mono" style="font-size:0.74rem;color:var(--text-muted);">${formatRelativeTime(l.timestamp)}</span>
+                    </div>
+                `).join('') : '<div class="empty-state">No logs matching query.</div>';
+            }
+            if (groupsRes.ok) {
+                const gd = await groupsRes.json();
+                const ge = document.getElementById('logGroupsList');
+                ge.innerHTML = (gd.groups || []).length ? gd.groups.slice(0, 8).map(g => `
+                    <div class="timeline-item">
+                        <div>
+                            <strong>${escapeHtml(g.severity)} (${g.count}x)</strong> &bull; ${escapeHtml(g.service)}
+                            <div style="font-size:0.78rem;color:var(--text-secondary);">${escapeHtml(g.sample_message)}</div>
+                        </div>
+                        <button class="btn btn-secondary btn-sm" onclick="explainLogGroup('${escapeHtml(g.group_id)}')">AI Explain</button>
+                    </div>
+                `).join('') : '<div class="empty-state">No recurring error groups yet.</div>';
+            }
+        }
+
+        document.getElementById('ingestLogForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/logs', {
+                method: 'POST',
+                body: JSON.stringify({
+                    service: document.getElementById('logServiceInput').value.trim(),
+                    source: document.getElementById('logSourceInput').value,
+                    message: document.getElementById('logMsgInput').value.trim()
+                })
+            });
+            if (res.ok) {
+                document.getElementById('logMsgInput').value = '';
+                showToast('Log ingested & classified', 'success');
+                loadLogsExplorer();
+            }
+        });
+
+        async function explainLogGroup(groupId) {
+            const res = await apiFetch(`/api/v2/logs/groups/${encodeURIComponent(groupId)}/explain`, { method: 'POST' });
+            const d = await res.json();
+            if (res.ok) {
+                showToast(`${d.explanation}`, 'info');
+            }
+        }
+
+        async function askCopilot(questionText) {
+            const input = document.getElementById('copilotInput');
+            const q = (questionText || input.value || '').trim();
+            if (!q) return;
+            input.value = '';
+            const chatBox = document.getElementById('copilotMessages');
+            chatBox.innerHTML += `<div class="chat-bubble user">${escapeHtml(q)}</div>`;
+            const res = await apiFetch('/api/v2/copilot/chat', { method: 'POST', body: JSON.stringify({ question: q }) });
+            const d = await res.json();
+            const toolsUsed = (d.tools_called || d.tools_executed || []).join(', ');
+            chatBox.innerHTML += `<div class="chat-bubble assistant">
+                <div>${escapeHtml(d.answer || d.error || 'Unable to answer.')}</div>
+                ${toolsUsed ? `<div class="mono" style="font-size:0.7rem;color:var(--text-muted);margin-top:0.4rem;">Tools: ${escapeHtml(toolsUsed)} • Mode: ${escapeHtml(d.mode || 'grounded')}</div>` : ''}
+            </div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        document.getElementById('copilotForm').addEventListener('submit', function (e) {
+            e.preventDefault();
+            askCopilot();
+        });
+
+        async function loadHealingOverview() {
+            const res = await apiFetch('/api/v2/healing/overview');
+            if (!res.ok) return;
+            const d = await res.json();
+            const kb = document.getElementById('healingKillBadge');
+            kb.textContent = d.kill_switch ? 'KILL SWITCH ACTIVE' : 'Kill Switch OFF';
+            kb.className = d.kill_switch ? 'status-pill down' : 'status-pill live';
+            const allow = d.allowlisted_actions || {};
+            document.getElementById('healingAllowlistBox').innerHTML = Object.entries(allow).map(([k, spec]) =>
+                `<div style="margin-bottom:0.3rem;">• <span class="mono">${escapeHtml(k)}</span> <span style="color:var(--text-muted);">(${spec.destructive ? 'approval required' : 'auto-safe'}, cooldown ${spec.cooldown_seconds}s)</span></div>`
+            ).join('');
+            const wfs = d.recent_healings || d.workflows || [];
+            document.getElementById('healingWorkflowsList').innerHTML = wfs.length ? wfs.map(w => `
+                <div class="timeline-item">
+                    <div>
+                        <span class="status-pill ${w.status === 'succeeded' ? 'live' : w.status === 'pending_approval' ? 'warn' : 'down'}">${escapeHtml(w.status)}</span>
+                        <strong style="margin-left:0.4rem;">${escapeHtml(w.issue_type)} &rarr; <span class="mono">${escapeHtml(w.action_name || w.action_label)}</span></strong>
+                        <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:0.25rem;">${escapeHtml(w.message || '')}</div>
+                    </div>
+                    ${w.status === 'pending_approval' ? `<div style="display:flex;gap:0.35rem;"><button class="btn btn-success btn-sm" onclick="approveHeal('${escapeHtml(w.id)}')">Approve</button><button class="btn btn-danger btn-sm" onclick="rejectHeal('${escapeHtml(w.id)}')">Reject</button></div>` : ''}
+                </div>
+            `).join('') : '<div class="empty-state">No self-healing workflows recorded yet.</div>';
+        }
+
+        document.getElementById('triggerHealForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/healing/trigger', {
+                method: 'POST',
+                body: JSON.stringify({
+                    issue_type: document.getElementById('healIssueType').value,
+                    require_approval: document.getElementById('healForceApproval').checked
+                })
+            });
+            const d = await res.json();
+            showToast(d.message || d.error || 'Workflow recorded', res.ok ? 'success' : 'error');
+            loadHealingOverview();
+        });
+
+        async function approveHeal(id) {
+            const res = await apiFetch(`/api/v2/healing/workflows/${encodeURIComponent(id)}/approve`, { method: 'POST' });
+            const d = await res.json();
+            showToast(d.message || d.error, res.ok ? 'success' : 'error');
+            loadHealingOverview();
+        }
+
+        async function rejectHeal(id) {
+            const res = await apiFetch(`/api/v2/healing/workflows/${encodeURIComponent(id)}/reject`, { method: 'POST' });
+            if (res.ok) loadHealingOverview();
+        }
+
+        async function toggleKillSwitch() {
+            const curOn = document.getElementById('healingKillBadge').textContent.includes('ACTIVE');
+            const res = await apiFetch('/api/v2/healing/kill-switch', { method: 'POST', body: JSON.stringify({ enabled: !curOn }) });
+            if (res.ok) { showToast('Kill switch updated', 'info'); loadHealingOverview(); }
+        }
+
+        async function loadDistributedOverview() {
+            const res = await apiFetch('/api/v2/distributed/overview');
+            if (!res.ok) return;
+            const d = await res.json();
+            const regs = Array.isArray(d.regions) ? d.regions : Object.values(d.regions || {});
+            document.getElementById('distributedRegionsList').innerHTML = regs.map(v => `
+                <div class="timeline-item">
+                    <div>
+                        <strong>${escapeHtml(v.name || v.region)}</strong>
+                        <div class="mono" style="font-size:0.75rem;color:var(--text-muted);">Probes: ${v.probes_count ?? 0} &bull; Availability: ${v.availability_pct ?? '—'}%</div>
+                    </div>
+                    <div class="mono">${v.avg_latency_ms !== null && v.avg_latency_ms !== undefined ? v.avg_latency_ms + ' ms' : '—'}</div>
+                </div>
+            `).join('');
+        }
+
+        document.getElementById('distributedProbeForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/distributed/probe', {
+                method: 'POST',
+                body: JSON.stringify({
+                    url: document.getElementById('distProbeUrl').value.trim(),
+                    region: document.getElementById('distProbeRegion').value
+                })
+            });
+            const d = await res.json();
+            showToast(res.ok ? `Probe complete: ${d.probe?.latency_ms}ms` : (d.error || 'Probe failed'), res.ok ? 'success' : 'error');
+            loadDistributedOverview();
+        });
+
+        async function loadOtelOverview() {
+            const res = await apiFetch('/api/v2/otel/overview');
+            if (!res.ok) return;
+            const d = await res.json();
+            const edges = d.edges || d.dependencies || [];
+            document.getElementById('otelGraphList').innerHTML = edges.length ? edges.map(e => `
+                <div class="timeline-item">
+                    <div class="mono">${escapeHtml(e.source)} &rarr; ${escapeHtml(e.target)}</div>
+                    <div style="font-size:0.8rem;">${e.calls} calls &bull; ${e.avg_latency_ms ?? e.avg_ms ?? 0}ms &bull; ${e.error_rate_pct ?? e.error_rate ?? 0}% err</div>
+                </div>
+            `).join('') : '<div class="empty-state">No service dependency spans collected yet. Click Emit Test Trace.</div>';
+            const traces = d.recent_traces || [];
+            document.getElementById('otelTracesList').innerHTML = traces.length ? traces.slice(0, 12).map(t => `
+                <div class="timeline-item">
+                    <div><strong class="mono">${escapeHtml(t.name)}</strong><div style="font-size:0.75rem;color:var(--text-muted);">trace ${escapeHtml(t.trace_id)}</div></div>
+                    <span class="mono">${t.duration_ms}ms</span>
+                </div>
+            `).join('') : '<div class="empty-state">No traces captured yet.</div>';
+        }
+
+        async function emitTestTrace() {
+            const res = await apiFetch('/api/v2/otel/test-trace', { method: 'POST' });
+            if (res.ok) { showToast('Telemetry trace recorded', 'success'); loadOtelOverview(); }
+        }
+
+        async function loadDeployments() {
+            const res = await apiFetch('/api/v2/deployments');
+            if (!res.ok) return;
+            const d = await res.json();
+            const items = d.deployments || [];
+            document.getElementById('deploymentsList').innerHTML = items.length ? items.map(dep => `
+                <div class="timeline-item">
+                    <div>
+                        <span class="status-pill ${dep.regression_detected ? 'down' : dep.status === 'rolled_back' ? 'warn' : 'live'}">${escapeHtml(dep.status)}</span>
+                        <strong style="margin-left:0.4rem;">${escapeHtml(dep.version)}</strong> (${escapeHtml(dep.service)} / ${escapeHtml(dep.environment)})
+                        <div style="font-size:0.78rem;color:var(--text-secondary);">Pre-deploy latency: ${dep.pre_health?.latency_ms ?? 0}ms &bull; Regression: ${dep.regression_detected ? 'Detected' : 'Clean'}</div>
+                    </div>
+                    ${dep.status !== 'rolled_back' ? `<button class="btn btn-secondary btn-sm" onclick="rollbackDeployment('${escapeHtml(dep.id)}')">Rollback</button>` : ''}
+                </div>
+            `).join('') : '<div class="empty-state">No deployments tracked yet.</div>';
+        }
+
+        document.getElementById('deploymentForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/deployments', {
+                method: 'POST',
+                body: JSON.stringify({
+                    version: document.getElementById('depVersion').value.trim(),
+                    environment: document.getElementById('depEnv').value,
+                    service: document.getElementById('depService').value.trim(),
+                    notes: document.getElementById('depNotes').value.trim()
+                })
+            });
+            const d = await res.json();
+            showToast(res.ok ? `Recorded deployment ${d.deployment?.version}` : (d.error || 'Failed'), res.ok ? 'success' : 'error');
+            loadDeployments();
+        });
+
+        async function rollbackDeployment(id) {
+            const res = await apiFetch(`/api/v2/deployments/${encodeURIComponent(id)}/rollback`, { method: 'POST' });
+            if (res.ok) { showToast('Marked deployment rolled back', 'info'); loadDeployments(); }
+        }
+
+        async function ackIncident(id) {
+            const res = await apiFetch(`/api/v2/incidents/${encodeURIComponent(id)}/ack`, { method: 'POST' });
+            if (res.ok) { showToast('Incident acknowledged', 'success'); loadIncidents(); }
+        }
+
+        async function postmortemIncident(id) {
+            const res = await apiFetch(`/api/v2/incidents/${encodeURIComponent(id)}/postmortem`, { method: 'POST' });
+            const d = await res.json();
+            if (res.ok && d.postmortem) {
+                document.getElementById('reportModalTitle').textContent = 'Incident Postmortem';
+                document.getElementById('reportModalBody').innerHTML = `<pre style="white-space:pre-wrap;font-size:0.82rem;color:var(--text-secondary);">${escapeHtml(d.postmortem.summary)}</pre>`;
+                document.getElementById('reportModal').classList.add('open');
+            }
+        }
+
+        async function loadNotificationRules() {
+            const res = await apiFetch('/api/v2/notification-rules');
+            if (!res.ok) return;
+            const d = await res.json();
+            const rules = d.rules || [];
+            document.getElementById('notificationRulesList').innerHTML = rules.length ? rules.map(r => `
+                <div class="timeline-item">
+                    <div><strong>${escapeHtml(r.name)}</strong> &bull; ${escapeHtml(r.channel)} (&ge; ${escapeHtml(r.min_severity)})</div>
+                    <button class="btn btn-danger btn-sm" onclick="deleteNotifRule('${escapeHtml(r.id)}')">Delete</button>
+                </div>
+            `).join('') : '<div class="empty-state">No escalation rules configured yet.</div>';
+        }
+
+        document.getElementById('notifRuleForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/notification-rules', {
+                method: 'POST',
+                body: JSON.stringify({
+                    name: document.getElementById('ruleName').value.trim(),
+                    channel: document.getElementById('ruleChannel').value,
+                    min_severity: document.getElementById('ruleSeverity').value
+                })
+            });
+            if (res.ok) { document.getElementById('ruleName').value = ''; loadNotificationRules(); }
+        });
+
+        async function deleteNotifRule(id) {
+            const res = await apiFetch(`/api/v2/notification-rules/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            if (res.ok) loadNotificationRules();
+        }
+
+        async function loadTeamOverview() {
+            try {
+                const [orgRes, keyRes, auditRes] = await Promise.all([
+                    apiFetch('/api/v2/orgs'),
+                    apiFetch('/api/v2/orgs/api-keys'),
+                    apiFetch('/api/v2/orgs/audit-logs')
+                ]);
+                if (orgRes.ok) {
+                    const od = await orgRes.json();
+                    const active = od.active_org || {};
+                    if (active.id) {
+                        state.activeOrgId = active.id;
+                        localStorage.setItem('activeOrgId', active.id);
+                    }
+                    const sel = document.getElementById('orgSwitcher');
+                    sel.innerHTML = (od.organizations || []).map(o => `<option value="${escapeHtml(o.id)}" ${o.id === active.id ? 'selected' : ''}>${escapeHtml(o.name)} (${escapeHtml(o.plan)})</option>`).join('');
+                    const statusLink = document.getElementById('publicStatusLink');
+                    if (statusLink && active.slug) statusLink.href = `/status/${encodeURIComponent(active.slug)}`;
+                    document.getElementById('sidebarPlanBadge').textContent = `${active.plan || 'PRO'} • ${od.role || 'owner'}`;
+                    document.getElementById('teamPlanPill').textContent = od.plan_key || active.plan || 'PRO';
+                    document.getElementById('teamPlanSelect').value = od.plan_key || active.plan || 'PRO';
+                    const u = od.usage || {};
+                    const lim = od.plan || {};
+                    document.getElementById('teamUsageBox').innerHTML = `
+                        <div>Monitors: <strong>${u.monitors ?? 0}</strong> / ${lim.max_monitors ?? '—'}</div>
+                        <div>API Tests: <strong>${u.api_tests ?? 0}</strong> / ${lim.max_api_tests ?? '—'}</div>
+                        <div>Members: <strong>${u.members ?? 1}</strong> / ${lim.max_members ?? '—'}</div>
+                    `;
+                    document.getElementById('teamMembersList').innerHTML = (active.members || []).map(m => `
+                        <div class="timeline-item">
+                            <div><strong>${escapeHtml(m.username)}</strong> <span class="status-pill live">${escapeHtml(m.role)}</span></div>
+                            <span class="mono" style="font-size:0.74rem;color:var(--text-muted);">${formatRelativeTime(m.joined_at)}</span>
+                        </div>
+                    `).join('');
+                }
+                if (keyRes.ok) {
+                    const kd = await keyRes.json();
+                    const keys = kd.api_keys || kd.keys || [];
+                    document.getElementById('teamApiKeysList').innerHTML = `<div class="form-label">Active API Keys</div>` + (keys.length ? keys.map(k => `
+                        <div class="timeline-item">
+                            <div><strong class="mono">${escapeHtml(k.prefix)}</strong> (${escapeHtml(k.name)}) ${k.revoked ? '<span class="status-pill down">revoked</span>' : ''}</div>
+                            ${!k.revoked ? `<button class="btn btn-danger btn-sm" onclick="revokeApiKey('${escapeHtml(k.id)}')">Revoke</button>` : ''}
+                        </div>
+                    `).join('') : '<div style="font-size:0.8rem;color:var(--text-muted);">No API keys generated yet.</div>');
+                }
+                if (auditRes.ok) {
+                    const ad = await auditRes.json();
+                    document.getElementById('teamAuditList').innerHTML = (ad.logs || []).length ? ad.logs.slice(0, 15).map(l => `
+                        <div class="timeline-item">
+                            <div><strong>${escapeHtml(l.action)}</strong> by ${escapeHtml(l.actor)} <span class="mono" style="font-size:0.74rem;">(${escapeHtml(l.target)})</span></div>
+                            <span class="mono" style="font-size:0.74rem;color:var(--text-muted);">${formatRelativeTime(l.timestamp)}</span>
+                        </div>
+                    `).join('') : '<div class="empty-state">No audit logs recorded yet.</div>';
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        function switchOrganization(orgId) {
+            if (!orgId) return;
+            state.activeOrgId = orgId;
+            localStorage.setItem('activeOrgId', orgId);
+            bootstrapDashboard();
+        }
+
+        document.getElementById('createOrgForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/orgs', { method: 'POST', body: JSON.stringify({ name: document.getElementById('newOrgName').value.trim(), plan: 'FREE' }) });
+            const d = await res.json();
+            if (res.ok && d.organization) {
+                document.getElementById('newOrgName').value = '';
+                state.activeOrgId = d.organization.id;
+                localStorage.setItem('activeOrgId', d.organization.id);
+                showToast('Organization created', 'success');
+                bootstrapDashboard();
+            } else showToast(d.error || 'Failed', 'error');
+        });
+
+        document.getElementById('inviteForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/orgs/invite', { method: 'POST', body: JSON.stringify({ email: document.getElementById('inviteEmail').value.trim(), role: document.getElementById('inviteRole').value }) });
+            const d = await res.json();
+            showToast(res.ok ? `Invite created (token: ${d.invitation?.token})` : (d.error || 'Invite failed'), res.ok ? 'success' : 'error');
+            if (res.ok) document.getElementById('inviteEmail').value = '';
+        });
+
+        document.getElementById('apiKeyForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const res = await apiFetch('/api/v2/orgs/api-keys', { method: 'POST', body: JSON.stringify({ name: document.getElementById('apiKeyName').value.trim() }) });
+            const d = await res.json();
+            const rawKey = d.api_key?.raw_key || d.raw_key;
+            if (res.ok && rawKey) {
+                document.getElementById('apiKeyName').value = '';
+                document.getElementById('reportModalTitle').textContent = 'New API Key (Copy Now)';
+                document.getElementById('reportModalBody').innerHTML = `<p style="font-size:0.85rem;margin-bottom:0.5rem;">Store this key securely; it is shown only once:</p><pre class="mono" style="background:var(--bg-elevated);padding:0.75rem;border-radius:8px;overflow:auto;">${escapeHtml(rawKey)}</pre>`;
+                document.getElementById('reportModal').classList.add('open');
+                loadTeamOverview();
+            } else showToast(d.error || 'Failed', 'error');
+        });
+
+        async function revokeApiKey(id) {
+            const res = await apiFetch(`/api/v2/orgs/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            if (res.ok) loadTeamOverview();
+        }
+
+        async function changeOrgPlan() {
+            const plan = document.getElementById('teamPlanSelect').value;
+            const res = await apiFetch('/api/v2/orgs/plan', { method: 'POST', body: JSON.stringify({ plan }) });
+            const d = await res.json();
+            showToast(res.ok ? `Workspace plan switched to ${plan}` : (d.error || 'Failed'), res.ok ? 'success' : 'error');
+            if (res.ok) loadTeamOverview();
         }
 
         document.getElementById('emailSettingsForm').addEventListener('submit', async function (e) {

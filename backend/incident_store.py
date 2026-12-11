@@ -1,3 +1,5 @@
+"""Incident Management & Report Persistence: deduplication, assignments, comments, timelines, postmortems & rules."""
+
 import json
 import logging
 import os
@@ -11,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 class IncidentAndReportStore:
-    """Manages incidents and reports in MongoDB with automatic local JSON fallback."""
+    """Manages incidents, postmortems, notification rules, and reports with MongoDB + JSON fallback."""
 
     def __init__(self):
         self._lock = threading.Lock()
@@ -20,12 +22,15 @@ class IncidentAndReportStore:
             os.makedirs(data_dir, exist_ok=True)
             self.incidents_file = os.path.join(data_dir, "incidents.json")
             self.reports_file = os.path.join(data_dir, "reports.json")
+            self.rules_file = os.path.join(data_dir, "notification_rules.json")
         else:
             self.incidents_file = "incidents.json"
             self.reports_file = "reports.json"
+            self.rules_file = "notification_rules.json"
 
         self.incidents = self._load_json(self.incidents_file, default=[])
         self.reports = self._load_json(self.reports_file, default={"daily": [], "weekly": []})
+        self.rules = self._load_json(self.rules_file, default=[])
 
     def _load_json(self, path, default):
         if os.path.exists(path):
@@ -43,101 +48,262 @@ class IncidentAndReportStore:
         except Exception as e:
             logger.error(f"Failed to save {path}: {e}")
 
-    # ------------------------------------------------------------------
-    # Incidents
-    # ------------------------------------------------------------------
-    def record_incident(self, title, message, severity="warning", source="system", status="open", metadata=None):
-        incident = {
-            "id": uuid.uuid4().hex[:12],
-            "title": title,
-            "message": message,
-            "severity": severity,  # critical | warning | info
-            "status": status,      # open | resolved
-            "source": source,
-            "metadata": metadata or {},
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "resolved_at": datetime.now(timezone.utc).isoformat() if status == "resolved" else None,
-        }
-
-        with self._lock:
-            self.incidents.insert(0, incident)
-            self.incidents = self.incidents[:200]
-            self._save_json(self.incidents_file, self.incidents)
-
+    def _persist_incident(self, inc):
         if mongodb_client.is_connected():
             try:
-                mongodb_client.insert_incident(incident)
+                mongodb_client.insert_incident(inc)
             except Exception as e:
                 logger.warning(f"Failed to persist incident to MongoDB: {e}")
 
+    # ------------------------------------------------------------------
+    # Incidents with Deduplication, Ownership, Comments & Postmortems
+    # ------------------------------------------------------------------
+    def record_incident(self, title, message, severity="warning", source="system", status="open", metadata=None, org_id=None):
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            # Deduplicate identical open/acknowledged incident for same source & org
+            for existing in self.incidents:
+                if (
+                    existing.get("source") == source
+                    and existing.get("status") in ("open", "acknowledged")
+                    and (not org_id or not existing.get("org_id") or existing.get("org_id") == org_id)
+                ):
+                    existing["occurrences"] = existing.get("occurrences", 1) + 1
+                    existing["last_seen"] = now_iso
+                    existing["message"] = message
+                    existing.setdefault("timeline", []).append({
+                        "event": "deduplicated",
+                        "actor": "system",
+                        "detail": f"Recurring occurrence (#{existing['occurrences']}): {message}",
+                        "timestamp": now_iso,
+                    })
+                    self._save_json(self.incidents_file, self.incidents)
+                    self._persist_incident(existing)
+                    return existing
+
+            incident = {
+                "id": uuid.uuid4().hex[:12],
+                "org_id": org_id,
+                "title": title,
+                "message": message,
+                "severity": severity,
+                "status": status,  # open | acknowledged | resolved
+                "source": source,
+                "assigned_to": None,
+                "acknowledged_by": None,
+                "acknowledged_at": None,
+                "occurrences": 1,
+                "escalation_level": 1,
+                "comments": [],
+                "timeline": [
+                    {
+                        "event": "created",
+                        "actor": "system",
+                        "detail": f"Incident opened ({severity}): {message}",
+                        "timestamp": now_iso,
+                    }
+                ],
+                "postmortem": None,
+                "metadata": metadata or {},
+                "created_at": now_iso,
+                "last_seen": now_iso,
+                "resolved_at": now_iso if status == "resolved" else None,
+            }
+            self.incidents.insert(0, incident)
+            self.incidents = self.incidents[:300]
+            self._save_json(self.incidents_file, self.incidents)
+
+        self._persist_incident(incident)
         return incident
+
+    def acknowledge_incident(self, incident_id, actor, org_id=None):
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            for inc in self.incidents:
+                if inc.get("id") == incident_id:
+                    if org_id and inc.get("org_id") and inc.get("org_id") != org_id:
+                        return False, "Access denied"
+                    inc["status"] = "acknowledged"
+                    inc["acknowledged_by"] = actor
+                    inc["acknowledged_at"] = now_iso
+                    inc.setdefault("timeline", []).append({
+                        "event": "acknowledged",
+                        "actor": actor,
+                        "detail": f"Acknowledged by {actor}",
+                        "timestamp": now_iso,
+                    })
+                    self._save_json(self.incidents_file, self.incidents)
+                    self._persist_incident(inc)
+                    return True, inc
+        return False, "Incident not found"
+
+    def assign_incident(self, incident_id, assignee, actor, org_id=None):
+        now_iso = datetime.now(timezone.utc).isoformat()
+        with self._lock:
+            for inc in self.incidents:
+                if inc.get("id") == incident_id:
+                    if org_id and inc.get("org_id") and inc.get("org_id") != org_id:
+                        return False, "Access denied"
+                    inc["assigned_to"] = assignee
+                    inc.setdefault("timeline", []).append({
+                        "event": "assigned",
+                        "actor": actor,
+                        "detail": f"Assigned to {assignee}",
+                        "timestamp": now_iso,
+                    })
+                    self._save_json(self.incidents_file, self.incidents)
+                    self._persist_incident(inc)
+                    return True, inc
+        return False, "Incident not found"
+
+    def add_comment(self, incident_id, author, body, org_id=None):
+        now_iso = datetime.now(timezone.utc).isoformat()
+        comment = {
+            "id": uuid.uuid4().hex[:8],
+            "author": author,
+            "body": body.strip(),
+            "created_at": now_iso,
+        }
+        with self._lock:
+            for inc in self.incidents:
+                if inc.get("id") == incident_id:
+                    if org_id and inc.get("org_id") and inc.get("org_id") != org_id:
+                        return False, "Access denied"
+                    inc.setdefault("comments", []).append(comment)
+                    inc.setdefault("timeline", []).append({
+                        "event": "comment",
+                        "actor": author,
+                        "detail": body.strip()[:140],
+                        "timestamp": now_iso,
+                    })
+                    self._save_json(self.incidents_file, self.incidents)
+                    self._persist_incident(inc)
+                    return True, inc
+        return False, "Incident not found"
+
+    def generate_postmortem(self, incident_id, actor, org_id=None):
+        with self._lock:
+            inc = next((i for i in self.incidents if i.get("id") == incident_id), None)
+            if not inc:
+                return False, "Incident not found"
+            if org_id and inc.get("org_id") and inc.get("org_id") != org_id:
+                return False, "Access denied"
+
+            created = datetime.fromisoformat(inc["created_at"].replace("Z", "+00:00"))
+            resolved_iso = inc.get("resolved_at") or datetime.now(timezone.utc).isoformat()
+            resolved = datetime.fromisoformat(resolved_iso.replace("Z", "+00:00"))
+            duration_min = round(max(0.0, (resolved - created).total_seconds() / 60.0), 2)
+
+            postmortem = {
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "generated_by": actor,
+                "summary": f"{inc.get('title')} impacted {inc.get('source')} for {duration_min} minutes ({inc.get('occurrences', 1)} event(s)).",
+                "root_cause": inc.get("message"),
+                "duration_minutes": duration_min,
+                "timeline": inc.get("timeline", []),
+                "action_items": [
+                    f"Verify automated alert thresholds and escalation rules for {inc.get('source')}.",
+                    "Review P95/P99 latency and deployment history around incident window.",
+                    "Confirm self-healing recovery verification playbook.",
+                ],
+            }
+            inc["postmortem"] = postmortem
+            self._save_json(self.incidents_file, self.incidents)
+            self._persist_incident(inc)
+            return True, postmortem
 
     def resolve_source_incidents(self, source):
         resolved_at = datetime.now(timezone.utc).isoformat()
-        changed = False
         with self._lock:
             for inc in self.incidents:
                 if inc.get("source") == source and inc.get("status") != "resolved":
                     inc["status"] = "resolved"
                     inc["resolved_at"] = resolved_at
-                    changed = True
-            if changed:
-                self._save_json(self.incidents_file, self.incidents)
+                    inc.setdefault("timeline", []).append({
+                        "event": "resolved",
+                        "actor": "system",
+                        "detail": "Service check returned healthy; auto-resolved.",
+                        "timestamp": resolved_at,
+                    })
+                    self._persist_incident(inc)
+            self._save_json(self.incidents_file, self.incidents)
 
-        if mongodb_client.is_connected():
-            try:
-                mongodb_client.resolve_incidents_by_source(source, resolved_at)
-            except Exception as e:
-                logger.warning(f"Failed to resolve incidents in MongoDB: {e}")
-
-    def resolve_incident(self, incident_id):
+    def resolve_incident(self, incident_id, actor="user", org_id=None):
         resolved_at = datetime.now(timezone.utc).isoformat()
         found = False
         with self._lock:
             for inc in self.incidents:
                 if inc.get("id") == incident_id:
+                    if org_id and inc.get("org_id") and inc.get("org_id") != org_id:
+                        return False
                     inc["status"] = "resolved"
                     inc["resolved_at"] = resolved_at
+                    inc.setdefault("timeline", []).append({
+                        "event": "resolved",
+                        "actor": actor,
+                        "detail": f"Marked resolved by {actor}",
+                        "timestamp": resolved_at,
+                    })
+                    self._persist_incident(inc)
                     found = True
                     break
             if found:
                 self._save_json(self.incidents_file, self.incidents)
-
-        if mongodb_client.is_connected():
-            try:
-                if mongodb_client.update_incident_status(incident_id, "resolved", resolved_at):
-                    found = True
-            except Exception as e:
-                logger.warning(f"Failed to resolve incident in MongoDB: {e}")
-
         return found
 
-    def get_incidents(self, limit=100):
-        if mongodb_client.is_connected():
-            try:
-                docs = mongodb_client.get_incidents(limit=limit)
-                cleaned = []
-                for d in docs:
-                    item = dict(d)
-                    item.pop("created_at_dt", None)
-                    cleaned.append(item)
-                if cleaned:
-                    return cleaned
-            except Exception as e:
-                logger.warning(f"Failed to fetch incidents from MongoDB: {e}")
-
+    def get_incidents(self, limit=100, org_id=None):
         with self._lock:
-            return list(self.incidents[:limit])
+            items = [
+                dict(i) for i in self.incidents
+                if not org_id or not i.get("org_id") or i.get("org_id") == org_id
+            ]
+        return items[:limit]
 
     # ------------------------------------------------------------------
-    # Reports (Local JSON fallback alongside MongoDB)
+    # Configurable Notification Rules
+    # ------------------------------------------------------------------
+    def list_rules(self, org_id):
+        with self._lock:
+            return [dict(r) for r in self.rules if r.get("org_id") == org_id]
+
+    def create_rule(self, org_id, actor, payload):
+        rule = {
+            "id": f"rule_{uuid.uuid4().hex[:8]}",
+            "org_id": org_id,
+            "name": (payload.get("name") or "Escalation Rule").strip(),
+            "min_severity": (payload.get("min_severity") or "warning").lower(),
+            "channels": payload.get("channels") or ["email", "webhook"],
+            "escalate_after_minutes": int(payload.get("escalate_after_minutes") or 15),
+            "enabled": bool(payload.get("enabled", True)),
+            "created_by": actor,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        with self._lock:
+            self.rules.insert(0, rule)
+            self._save_json(self.rules_file, self.rules)
+        if mongodb_client.is_connected():
+            try:
+                mongodb_client.db.notification_rules.insert_one(dict(rule))
+            except Exception:
+                pass
+        return rule
+
+    def delete_rule(self, rule_id, org_id):
+        with self._lock:
+            before = len(self.rules)
+            self.rules = [r for r in self.rules if not (r.get("id") == rule_id and r.get("org_id") == org_id)]
+            changed = len(self.rules) != before
+            if changed:
+                self._save_json(self.rules_file, self.rules)
+            return changed
+
+    # ------------------------------------------------------------------
+    # Reports (MongoDB + JSON fallback)
     # ------------------------------------------------------------------
     def save_daily_report(self, date_str, uptime_pct, avg_latency, incidents_count, report_data):
         if mongodb_client.is_connected():
             try:
-                mongodb_client.insert_daily_report(
-                    date_str, uptime_pct, avg_latency, incidents_count, report_data
-                )
+                mongodb_client.insert_daily_report(date_str, uptime_pct, avg_latency, incidents_count, report_data)
             except Exception as e:
                 logger.warning(f"Failed to save daily report to MongoDB: {e}")
 
@@ -196,7 +362,6 @@ class IncidentAndReportStore:
                 ]
             except Exception as e:
                 logger.warning(f"Failed to read daily reports from MongoDB: {e}")
-
         with self._lock:
             return list(self.reports.get("daily", []))
 
@@ -208,7 +373,6 @@ class IncidentAndReportStore:
                     return report.get("report_data", report)
             except Exception as e:
                 logger.warning(f"Failed to read report {report_id} from MongoDB: {e}")
-
         with self._lock:
             for r in self.reports.get("daily", []):
                 if r.get("id") == report_id or r.get("date") == report_id:
@@ -231,7 +395,6 @@ class IncidentAndReportStore:
                 ]
             except Exception as e:
                 logger.warning(f"Failed to read weekly reports from MongoDB: {e}")
-
         with self._lock:
             return list(self.reports.get("weekly", []))
 

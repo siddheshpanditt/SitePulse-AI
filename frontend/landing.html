@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SitePulse AI 2.0 — Autonomous Infrastructure Observability & Reliability SaaS</title>
+    <meta name="description" content="An AI-powered autonomous infrastructure reliability and observability platform that detects, predicts, diagnoses, and resolves infrastructure failures before they impact users.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root, [data-theme="dark"] {
+            --bg-canvas: #07090e;
+            --bg-surface: #0e131d;
+            --bg-elevated: #141c2b;
+            --border-subtle: rgba(148, 163, 184, 0.14);
+            --border-strong: rgba(148, 163, 184, 0.28);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent: #6366f1;
+            --accent-hover: #818cf8;
+            --accent-soft: rgba(99, 102, 241, 0.14);
+            --emerald: #10b981;
+            --emerald-soft: rgba(16, 185, 129, 0.14);
+            --amber: #f59e0b;
+            --amber-soft: rgba(245, 158, 11, 0.14);
+            --rose: #f43f5e;
+            --rose-soft: rgba(244, 63, 94, 0.14);
+            --cyan: #06b6d4;
+            --cyan-soft: rgba(6, 182, 212, 0.14);
+        }
+        [data-theme="light"] {
+            --bg-canvas: #f8fafc;
+            --bg-surface: #ffffff;
+            --bg-elevated: #f1f5f9;
+            --border-subtle: rgba(15, 23, 42, 0.1);
+            --border-strong: rgba(15, 23, 42, 0.22);
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --accent: #4f46e5;
+            --accent-hover: #4338ca;
+            --accent-soft: rgba(79, 70, 229, 0.1);
+            --emerald: #059669;
+            --emerald-soft: rgba(5, 150, 105, 0.1);
+            --amber: #d97706;
+            --amber-soft: rgba(217, 119, 6, 0.1);
+            --rose: #e11d48;
+            --rose-soft: rgba(225, 29, 72, 0.1);
+            --cyan: #0891b2;
+            --cyan-soft: rgba(8, 145, 178, 0.1);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-canvas);
+            color: var(--text-primary);
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        a { color: inherit; text-decoration: none; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 0 1.5rem; }
+
+        /* Navbar */
+        .navbar {
+            position: sticky; top: 0; z-index: 50;
+            backdrop-filter: blur(14px);
+            background: color-mix(in srgb, var(--bg-canvas) 82%, transparent);
+            border-bottom: 1px solid var(--border-subtle);
+        }
+        .nav-inner {
+            display: flex; align-items: center; justify-content: space-between;
+            height: 68px; gap: 1rem;
+        }
+        .brand {
+            display: flex; align-items: center; gap: 0.7rem;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 800; font-size: 1.1rem; letter-spacing: -0.02em;
+        }
+        .brand-mark {
+            width: 34px; height: 34px; border-radius: 9px;
+            background: linear-gradient(135deg, var(--accent), var(--cyan));
+            display: grid; place-items: center; color: #fff;
+            box-shadow: 0 6px 20px rgba(99, 102, 241, 0.35);
+        }
+        .nav-links { display: flex; align-items: center; gap: 1.5rem; font-size: 0.875rem; color: var(--text-secondary); font-weight: 500; }
+        .nav-links a:hover { color: var(--text-primary); }
+        .nav-actions { display: flex; align-items: center; gap: 0.65rem; }
+
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem;
+            padding: 0.55rem 1rem; border-radius: 9px; font-size: 0.85rem; font-weight: 600;
+            border: 1px solid var(--border-subtle); background: var(--bg-surface);
+            color: var(--text-primary); cursor: pointer; transition: all 0.16s ease;
+        }
+        .btn:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), #4f46e5);
+            border-color: transparent; color: #fff;
+            box-shadow: 0 8px 24px rgba(99, 102, 241, 0.32);
+        }
+        .btn-primary:hover { filter: brightness(1.08); }
+        .btn-lg { padding: 0.8rem 1.45rem; font-size: 0.95rem; border-radius: 10px; }
+
+        /* Hero */
+        .hero {
+            position: relative; padding: 5.5rem 0 4rem; text-align: center;
+            background: radial-gradient(circle at 50% -10%, rgba(99, 102, 241, 0.18), transparent 55%),
+                        radial-gradient(circle at 80% 10%, rgba(6, 182, 212, 0.1), transparent 40%);
+        }
+        .pill-badge {
+            display: inline-flex; align-items: center; gap: 0.5rem;
+            padding: 0.35rem 0.9rem; border-radius: 999px;
+            background: var(--accent-soft); border: 1px solid rgba(99, 102, 241, 0.3);
+            color: var(--accent-hover); font-size: 0.78rem; font-weight: 600;
+            margin-bottom: 1.4rem;
+        }
+        .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+        .hero h1 {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: clamp(2.3rem, 5vw, 3.9rem); font-weight: 800;
+            line-height: 1.08; letter-spacing: -0.035em;
+            max-width: 860px; margin: 0 auto 1.25rem;
+        }
+        .hero h1 span {
+            background: linear-gradient(135deg, #a5b4fc, #22d3ee);
+            -webkit-background-clip: text; background-clip: text; color: transparent;
+        }
+        .hero-sub {
+            max-width: 680px; margin: 0 auto 2rem;
+            color: var(--text-secondary); font-size: 1.08rem;
+        }
+        .hero-ctas { display: flex; justify-content: center; gap: 0.85rem; flex-wrap: wrap; margin-bottom: 3.5rem; }
+
+        /* Product Preview Frame */
+        .preview-shell {
+            background: var(--bg-surface); border: 1px solid var(--border-subtle);
+            border-radius: 16px; overflow: hidden; text-align: left;
+            box-shadow: 0 28px 80px rgba(0, 0, 0, 0.5);
+        }
+        .preview-chrome {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.75rem 1.1rem; background: var(--bg-elevated);
+            border-bottom: 1px solid var(--border-subtle); font-size: 0.78rem; color: var(--text-muted);
+        }
+        .dots { display: flex; gap: 6px; }
+        .dots span { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); }
+        .preview-grid {
+            display: grid; grid-template-columns: 210px 1fr; min-height: 360px;
+        }
+        .preview-sidebar {
+            border-right: 1px solid var(--border-subtle); padding: 1rem;
+            display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.78rem; color: var(--text-secondary);
+        }
+        .ps-item { padding: 0.42rem 0.65rem; border-radius: 7px; display: flex; justify-content: space-between; align-items: center; }
+        .ps-item.active { background: var(--accent-soft); color: var(--accent-hover); font-weight: 600; }
+        .preview-main { padding: 1.25rem; display: grid; gap: 1rem; }
+        .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }
+        .kpi-box {
+            background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+            border-radius: 10px; padding: 0.85rem;
+        }
+        .kpi-label { font-size: 0.72rem; color: var(--text-muted); margin-bottom: 0.25rem; }
+        .kpi-val { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 1.25rem; font-weight: 700; }
+        .preview-split { display: grid; grid-template-columns: 1.3fr 1fr; gap: 0.85rem; }
+        .panel-box {
+            background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+            border-radius: 10px; padding: 0.95rem;
+        }
+        .panel-box h4 { font-size: 0.82rem; font-weight: 600; margin-bottom: 0.65rem; display: flex; justify-content: space-between; }
+        .tag { font-size: 0.68rem; padding: 0.15rem 0.5rem; border-radius: 999px; font-weight: 600; }
+        .tag.ok { background: var(--emerald-soft); color: var(--emerald); }
+        .tag.warn { background: var(--amber-soft); color: var(--amber); }
+        .tag.crit { background: var(--rose-soft); color: var(--rose); }
+        .step-line { font-size: 0.75rem; color: var(--text-secondary); padding: 0.35rem 0; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; }
+        .step-line:last-child { border-bottom: none; }
+
+        /* Sections */
+        section.band { padding: 4.5rem 0; border-top: 1px solid var(--border-subtle); }
+        .section-head { max-width: 720px; margin-bottom: 2.5rem; }
+        .section-eyebrow { color: var(--accent-hover); font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.5rem; }
+        .section-head h2 { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 2rem; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 0.6rem; }
+        .section-head p { color: var(--text-secondary); font-size: 0.98rem; }
+
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2rem; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
+        .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.25rem; }
+
+        .card {
+            background: var(--bg-surface); border: 1px solid var(--border-subtle);
+            border-radius: 14px; padding: 1.4rem;
+            transition: border-color 0.18s ease, transform 0.18s ease;
+        }
+        .card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+        .card-icon {
+            width: 38px; height: 38px; border-radius: 9px; display: grid; place-items: center;
+            background: var(--accent-soft); color: var(--accent-hover); margin-bottom: 0.9rem; font-size: 1.1rem;
+        }
+        .card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 0.45rem; }
+        .card p { font-size: 0.86rem; color: var(--text-secondary); }
+
+        /* Architecture diagram */
+        .arch-diagram {
+            background: var(--bg-surface); border: 1px solid var(--border-subtle);
+            border-radius: 16px; padding: 1.75rem;
+            display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; align-items: stretch;
+        }
+        .arch-col {
+            background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+            border-radius: 12px; padding: 1rem; display: flex; flex-direction: column; gap: 0.55rem;
+        }
+        .arch-col h4 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cyan); margin-bottom: 0.25rem; }
+        .arch-node {
+            background: var(--bg-surface); border: 1px solid var(--border-subtle);
+            border-radius: 8px; padding: 0.55rem 0.7rem; font-size: 0.78rem; font-weight: 500;
+        }
+
+        /* Pricing */
+        .price-card { display: flex; flex-direction: column; justify-content: space-between; }
+        .price-card.featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 18px 40px rgba(99, 102, 241, 0.16); }
+        .price-amount { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 2rem; font-weight: 800; margin: 0.6rem 0; }
+        .price-list { list-style: none; display: grid; gap: 0.45rem; margin: 1rem 0 1.4rem; font-size: 0.84rem; color: var(--text-secondary); }
+        .price-list li::before { content: "✓ "; color: var(--emerald); font-weight: 700; }
+
+        /* Footer */
+        footer {
+            border-top: 1px solid var(--border-subtle); padding: 3rem 0;
+            font-size: 0.84rem; color: var(--text-muted);
+        }
+        .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
+        .footer-col h5 { color: var(--text-primary); font-size: 0.84rem; margin-bottom: 0.75rem; }
+        .footer-col a { display: block; padding: 0.25rem 0; color: var(--text-secondary); }
+        .footer-col a:hover { color: var(--text-primary); }
+
+        @media (max-width: 960px) {
+            .nav-links { display: none; }
+            .preview-grid, .preview-split, .arch-diagram, .grid-3, .grid-4, .grid-2, .footer-grid, .kpi-strip {
+                grid-template-columns: 1fr;
+            }
+            .preview-sidebar { border-right: none; border-bottom: 1px solid var(--border-subtle); }
+        }
+    </style>
+</head>
+<body>
+    <header class="navbar">
+        <div class="container nav-inner">
+            <a href="/" class="brand">
+                <span class="brand-mark">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                </span>
+                <span>SitePulse AI <span style="font-size:0.72rem;color:var(--accent-hover);font-weight:700;">2.0</span></span>
+            </a>
+            <nav class="nav-links">
+                <a href="#features">Capabilities</a>
+                <a href="#architecture">Architecture</a>
+                <a href="#use-cases">Use Cases</a>
+                <a href="#security">Security</a>
+                <a href="#pricing">Pricing</a>
+                <a href="/status-page">Status Page</a>
+            </nav>
+            <div class="nav-actions">
+                <button class="btn" id="themeBtn" onclick="toggleTheme()" title="Toggle Theme">☀️</button>
+                <a href="/login" class="btn">Sign In</a>
+                <a href="/login?tab=signup" class="btn btn-primary">Start Free &rarr;</a>
+            </div>
+        </div>
+    </header>
+
+    <section class="hero">
+        <div class="container">
+            <div class="pill-badge">
+                <span class="pill-dot"></span>
+                SitePulse AI 2.0 &bull; AI-Powered Observability &amp; Autonomous Self-Healing
+            </div>
+            <h1>See Problems <span>Before They Become Incidents.</span></h1>
+            <p class="hero-sub">
+                A production-grade multi-tenant infrastructure reliability platform combining HTTP/API/Docker monitoring,
+                Isolation Forest anomaly detection, calibrated failure prediction, OpenTelemetry tracing, and allowlisted self-healing.
+            </p>
+            <div class="hero-ctas">
+                <a href="/login?tab=signup" class="btn btn-primary btn-lg">Launch Workspace Free &rarr;</a>
+                <a href="/login" class="btn btn-lg">Sign In to Console</a>
+                <a href="/status-page" class="btn btn-lg">Live Status Page</a>
+                <a href="https://github.com/siddheshpanditt/SitePulse-AI" target="_blank" rel="noopener" class="btn btn-lg">GitHub Repo</a>
+            </div>
+
+            <div class="preview-shell">
+                <div class="preview-chrome">
+                    <div class="dots"><span></span><span></span><span></span></div>
+                    <div class="mono">app.sitepulse.ai / org / acme-production</div>
+                    <div><span class="tag ok">WebSocket Live</span> <span class="tag warn">OTel Active</span></div>
+                </div>
+                <div class="preview-grid">
+                    <div class="preview-sidebar">
+                        <div class="ps-item active"><span>Overview</span><span class="mono">99.98%</span></div>
+                        <div class="ps-item"><span>Monitors &amp; API Testing</span><span>12</span></div>
+                        <div class="ps-item"><span>Docker &amp; Infrastructure</span><span>4</span></div>
+                        <div class="ps-item"><span>Logs Explorer</span><span class="tag crit">2 err</span></div>
+                        <div class="ps-item"><span>AI Insights &amp; Copilot</span><span class="tag warn">87%</span></div>
+                        <div class="ps-item"><span>Autonomous Self-Healing</span><span class="tag ok">Safe</span></div>
+                        <div class="ps-item"><span>Distributed &amp; OTel</span><span>4 regions</span></div>
+                        <div class="ps-item"><span>Deployments &amp; SLA</span><span>MTTR 4m</span></div>
+                    </div>
+                    <div class="preview-main">
+                        <div class="kpi-strip">
+                            <div class="kpi-box"><div class="kpi-label">SLA Availability (30d)</div><div class="kpi-val" style="color:var(--emerald)">99.98%</div></div>
+                            <div class="kpi-box"><div class="kpi-label">P95 / P99 Latency</div><div class="kpi-val">142 / 268 ms</div></div>
+                            <div class="kpi-box"><div class="kpi-label">Calibrated Failure Prob</div><div class="kpi-val" style="color:var(--rose)">87% <span style="font-size:0.72rem;color:var(--text-muted)">Conf 91%</span></div></div>
+                            <div class="kpi-box"><div class="kpi-label">Error Budget Left</div><div class="kpi-val" style="color:var(--cyan)">41.2 min</div></div>
+                        </div>
+                        <div class="preview-split">
+                            <div class="panel-box">
+                                <h4>AI Failure Prediction &amp; Anomaly Factors <span class="tag crit">Critical Risk</span></h4>
+                                <div class="step-line"><span>Isolation Forest Anomaly Score</span><span class="mono">0.78 (outlier)</span></div>
+                                <div class="step-line"><span>Increasing Memory Usage Slope</span><span class="mono">+4.2% / window</span></div>
+                                <div class="step-line"><span>Elevated API P99 Latency</span><span class="mono">268 ms (&gt; baseline)</span></div>
+                                <div class="step-line"><span>Post-Deploy v2.4.1 Regression Check</span><span class="tag warn">Watch</span></div>
+                            </div>
+                            <div class="panel-box">
+                                <h4>Controlled Self-Healing Workflow <span class="tag ok">Allowlisted</span></h4>
+                                <div class="step-line"><span>1. Detect &amp; Diagnose Root Cause</span><span style="color:var(--emerald)">Done</span></div>
+                                <div class="step-line"><span>2. Validate Allowlisted Strategy</span><span class="mono">clear_safe_cache</span></div>
+                                <div class="step-line"><span>3. Human Approval Gate</span><span class="tag warn">Approved</span></div>
+                                <div class="step-line"><span>4. Verify Recovery &amp; Audit Log</span><span style="color:var(--emerald)">Verified</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="features" class="band">
+        <div class="container">
+            <div class="section-head">
+                <div class="section-eyebrow">Full-Stack Observability</div>
+                <h2>Every Signal, Engine, and Recovery Workflow Unified</h2>
+                <p>Built across 16 integrated operational consoles with genuine backend telemetry, scikit-learn ML, OpenTelemetry instrumentation, and strict multi-tenant data isolation.</p>
+            </div>
+            <div class="grid-3">
+                <div class="card">
+                    <div class="card-icon">📡</div>
+                    <h3>Advanced Monitoring &amp; API Testing</h3>
+                    <p>HTTP/HTTPS, P50/P95/P99 latency, DNS &amp; SSL expiry tracking, TCP port checks, maintenance windows, plus scheduled GET/POST/PUT/PATCH/DELETE API assertions.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🧠</div>
+                    <h3>Isolation Forest Anomaly &amp; Predictor</h3>
+                    <p>Real scikit-learn IsolationForest over 6 live features plus calibrated failure probabilities, confidence scores, and transparent data-sufficiency reporting.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🤖</div>
+                    <h3>AI Log Intelligence &amp; Copilot</h3>
+                    <p>Severity classification, stack-trace fingerprinting, duplicate error grouping, secret redaction, and a tool-grounded Infrastructure Copilot backed by live DB metrics.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🛡️</div>
+                    <h3>Autonomous Self-Healing Pipeline</h3>
+                    <p>10-step auditable recovery: detect, diagnose, validate allowlisted action, human approval gate, execute, verify, and auto-rollback — protected by cooldowns &amp; kill switch.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🐳</div>
+                    <h3>Docker &amp; Distributed Probes</h3>
+                    <p>Container CPU/memory/network/restarts telemetry via Docker SDK alongside multi-region probes comparing latency across India, USA, Europe, and Singapore.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon">🕸️</div>
+                    <h3>OpenTelemetry, SLA &amp; Deployments</h3>
+                    <p>Service dependency graph &amp; trace waterfall, MTTD/MTTR &amp; error budgets (99%–99.99%), post-deploy regression checks, and per-org public status pages.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="architecture" class="band">
+        <div class="container">
+            <div class="section-head">
+                <div class="section-eyebrow">System Architecture</div>
+                <h2>Decoupled Ingestion, Workers, AI Engines &amp; Tenant Storage</h2>
+                <p>Designed to run seamlessly as a single Render Gunicorn GeventWebSocket service or scale out with Redis caching and independent Celery monitoring workers.</p>
+            </div>
+            <div class="arch-diagram">
+                <div class="arch-col">
+                    <h4>1. Telemetry Sources</h4>
+                    <div class="arch-node">HTTP/HTTPS &amp; API Test Probes</div>
+                    <div class="arch-node">Regional Distributed Agents</div>
+                    <div class="arch-node">Docker Engine &amp; Host psutil</div>
+                    <div class="arch-node">OpenTelemetry HTTP/Trace Spans</div>
+                </div>
+                <div class="arch-col">
+                    <h4>2. Control &amp; Queue</h4>
+                    <div class="arch-node">Flask + Flask-SocketIO API v1/v2</div>
+                    <div class="arch-node">SSRF + DNS Rebind Validator</div>
+                    <div class="arch-node">RBAC + Org Quota Enforcer</div>
+                    <div class="arch-node">Celery + Redis (Gevent Fallback)</div>
+                </div>
+                <div class="arch-col">
+                    <h4>3. Intelligence &amp; Healing</h4>
+                    <div class="arch-node">Scikit-learn Isolation Forest</div>
+                    <div class="arch-node">Calibrated Failure Predictor</div>
+                    <div class="arch-node">LLM Copilot &amp; Log Explainer</div>
+                    <div class="arch-node">Allowlisted Healer + Kill Switch</div>
+                </div>
+                <div class="arch-col">
+                    <h4>4. Storage &amp; Delivery</h4>
+                    <div class="arch-node">MongoDB Atlas (org_id Indexed)</div>
+                    <div class="arch-node">Automatic Local JSON Fallback</div>
+                    <div class="arch-node">16-Module SaaS Console + Charts</div>
+                    <div class="arch-node">Email, Telegram, Slack, Webhooks</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="use-cases" class="band">
+        <div class="container">
+            <div class="section-head">
+                <div class="section-eyebrow">Built For Engineering Teams</div>
+                <h2>From First Production Launch to Multi-Region Microservices</h2>
+            </div>
+            <div class="grid-3">
+                <div class="card">
+                    <h3>Seed &amp; Series A SaaS Teams</h3>
+                    <p>Replace disconnected uptime pingers, status pages, and log scripts with one unified control plane deployed on Render in minutes.</p>
+                </div>
+                <div class="card">
+                    <h3>SRE &amp; DevOps Engineers</h3>
+                    <p>Track error budgets, MTTD/MTTR, deployment regressions, and execute safe allowlisted cache/worker recovery with full human approval audit trails.</p>
+                </div>
+                <div class="card">
+                    <h3>API &amp; Platform Teams</h3>
+                    <p>Validate nested JSON payloads across regions, monitor SSL certificate expirations, and inspect service dependencies through OpenTelemetry traces.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="security" class="band">
+        <div class="container">
+            <div class="section-head">
+                <div class="section-eyebrow">Defense In Depth</div>
+                <h2>Engineered With Production Security Boundaries</h2>
+            </div>
+            <div class="grid-2">
+                <div class="card">
+                    <h3>SSRF &amp; DNS Rebinding Prevention</h3>
+                    <p>Every monitor and API test URL validates scheme, rejects localhost, private IPv4/IPv6 ranges, link-local and cloud metadata (<span class="mono">169.254.169.254</span>), and revalidates DNS resolution right before connection and across redirect hops.</p>
+                </div>
+                <div class="card">
+                    <h3>Strict Multi-Tenant Isolation &amp; RBAC</h3>
+                    <p>All organization resources carry <span class="mono">org_id</span> scoping. Cross-organization access attempts are rejected with HTTP 403, and role permissions enforce <span class="mono">Owner &gt; Admin &gt; Developer &gt; Viewer</span>.</p>
+                </div>
+                <div class="card">
+                    <h3>Allowlisted Self-Healing &amp; Secret Redaction</h3>
+                    <p>Zero arbitrary shell execution. Recovery only executes audited, allowlisted actions with rate limits, cooldowns, human approvals, and a global kill switch. External LLM payloads automatically scrub keys, tokens, passwords, and URIs.</p>
+                </div>
+                <div class="card">
+                    <h3>Hardened Auth &amp; HTTP Transport</h3>
+                    <p>Werkzeug password hashing, short-lived JWT access + refresh tokens, SHA-256 hashed scoped API keys, HMAC webhook verification, sliding-window rate limiting, and security headers (<span class="mono">CSP</span>, <span class="mono">X-Frame-Options</span>, <span class="mono">nosniff</span>).</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="band">
+        <div class="container">
+            <div class="section-head">
+                <div class="section-eyebrow">Transparent Plans</div>
+                <h2>SaaS Plan Tiers &amp; Usage Quotas</h2>
+                <p>Plan enforcement and usage metering are enforced natively in the backend tenant manager across every workspace.</p>
+            </div>
+            <div class="grid-4">
+                <div class="card price-card">
+                    <div>
+                        <div class="tag ok">FREE</div>
+                        <div class="price-amount">$0<span style="font-size:0.85rem;color:var(--text-muted);font-weight:500;">/mo</span></div>
+                        <ul class="price-list">
+                            <li>Up to 5 Monitors</li>
+                            <li>3 Scheduled API Tests</li>
+                            <li>Up to 2 Team Members</li>
+                            <li>Public Status Page</li>
+                            <li>Email &amp; Webhook Alerts</li>
+                        </ul>
+                    </div>
+                    <a href="/login?tab=signup" class="btn">Start Free</a>
+                </div>
+                <div class="card price-card featured">
+                    <div>
+                        <div class="tag warn">PRO</div>
+                        <div class="price-amount">$29<span style="font-size:0.85rem;color:var(--text-muted);font-weight:500;">/mo</span></div>
+                        <ul class="price-list">
+                            <li>Up to 25 Monitors</li>
+                            <li>15 API Tests &amp; Assertions</li>
+                            <li>AI Anomaly &amp; Log Intelligence</li>
+                            <li>AI Infrastructure Copilot</li>
+                            <li>30-Day Retention &amp; SLA Analytics</li>
+                        </ul>
+                    </div>
+                    <a href="/login?tab=signup" class="btn btn-primary">Choose Pro</a>
+                </div>
+                <div class="card price-card">
+                    <div>
+                        <div class="tag ok">BUSINESS</div>
+                        <div class="price-amount">$99<span style="font-size:0.85rem;color:var(--text-muted);font-weight:500;">/mo</span></div>
+                        <ul class="price-list">
+                            <li>Up to 100 Monitors</li>
+                            <li>Docker Container Telemetry</li>
+                            <li>Distributed Regional Probes</li>
+                            <li>Autonomous Self-Healing</li>
+                            <li>OpenTelemetry &amp; 25 Members</li>
+                        </ul>
+                    </div>
+                    <a href="/login?tab=signup" class="btn">Choose Business</a>
+                </div>
+                <div class="card price-card">
+                    <div>
+                        <div class="tag ok">ENTERPRISE</div>
+                        <div class="price-amount">Custom</div>
+                        <ul class="price-list">
+                            <li>1,000+ Monitors &amp; API Tests</li>
+                            <li>100+ Team Members &amp; SSO Ready</li>
+                            <li>365-Day Retention &amp; Audit</li>
+                            <li>Dedicated Workers &amp; SLA</li>
+                            <li>Custom Integrations</li>
+                        </ul>
+                    </div>
+                    <a href="/login?tab=signup" class="btn">Get Started</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer>
+        <div class="container">
+            <div class="footer-grid">
+                <div>
+                    <div class="brand" style="margin-bottom:0.75rem;">
+                        <span class="brand-mark" style="width:28px;height:28px;">⚡</span>
+                        <span>SitePulse AI 2.0</span>
+                    </div>
+                    <p style="max-width:340px;">AI-powered autonomous infrastructure observability and reliability engineering platform.</p>
+                </div>
+                <div class="footer-col">
+                    <h5>Product</h5>
+                    <a href="/login">Sign In</a>
+                    <a href="/login?tab=signup">Create Workspace</a>
+                    <a href="/dashboard">Observability Console</a>
+                    <a href="/status-page">Public Status Page</a>
+                </div>
+                <div class="footer-col">
+                    <h5>Engineering</h5>
+                    <a href="https://github.com/siddheshpanditt/SitePulse-AI" target="_blank" rel="noopener">GitHub Repository</a>
+                    <a href="https://github.com/siddheshpanditt/SitePulse-AI/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture Docs</a>
+                    <a href="https://github.com/siddheshpanditt/SitePulse-AI/blob/main/docs/API_DOCUMENTATION.md" target="_blank" rel="noopener">API Documentation</a>
+                    <a href="https://github.com/siddheshpanditt/SitePulse-AI/blob/main/docs/SECURITY.md" target="_blank" rel="noopener">Security Architecture</a>
+                </div>
+                <div class="footer-col">
+                    <h5>Operations</h5>
+                    <a href="https://github.com/siddheshpanditt/SitePulse-AI/blob/main/docs/INSTALLATION.md" target="_blank" rel="noopener">Installation Guide</a>
+                    <a href="https://github.com/siddheshpanditt/SitePulse-AI/blob/main/docs/DEPLOYMENT.md" target="_blank" rel="noopener">Render Deployment</a>
+                    <a href="/health">Health Check JSON</a>
+                </div>
+            </div>
+            <div style="border-top:1px solid var(--border-subtle);padding-top:1.25rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:1rem;">
+                <span>SitePulse AI &bull; Open Source SaaS Observability Platform</span>
+                <span>Maintained by Siddhesh Pandit</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        function applyTheme(t) {
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('sitepulse_theme', t);
+            const btn = document.getElementById('themeBtn');
+            if (btn) btn.textContent = t === 'dark' ? '☀️' : '🌙';
+        }
+        function toggleTheme() {
+            const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+            applyTheme(cur === 'dark' ? 'light' : 'dark');
+        }
+        applyTheme(localStorage.getItem('sitepulse_theme') || 'dark');
+    </script>
+</body>
+</html>
