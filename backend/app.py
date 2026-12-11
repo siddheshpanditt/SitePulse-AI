@@ -1779,10 +1779,22 @@ def start_background_services():
 def _should_autostart_services():
     if os.environ.get('DISABLE_BACKGROUND_MONITORING', '').lower() == 'true':
         return False
+    # Never start background threads at module import time under Gunicorn:
+    # Gunicorn runs gevent.monkey.patch_all() inside worker.init_process(),
+    # and pre-existing threads/weakrefs can raise ReferenceError during patching.
+    if 'gunicorn' in os.environ.get('SERVER_SOFTWARE', '').lower() or any('gunicorn' in arg for arg in sys.argv):
+        return False
     debug_enabled = os.environ.get('FLASK_DEBUG', os.environ.get('DEBUG', 'false')).lower() == 'true'
     if debug_enabled and os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
         return False
     return True
+
+
+@app.before_request
+def _ensure_services_started():
+    if not _services_started and os.environ.get('DISABLE_BACKGROUND_MONITORING', '').lower() != 'true':
+        start_background_services()
+
 
 if _should_autostart_services():
     start_background_services()
