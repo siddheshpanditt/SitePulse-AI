@@ -1881,6 +1881,16 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function formatRichText(str) {
+            const safe = escapeHtml(str || '');
+            return safe
+                .split('\n')
+                .map(line => line.replace(/^- /, '• '))
+                .join('<br>')
+                .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                .replace(/`([^`]+)`/g, '<code class="mono" style="background:var(--bg-surface);padding:0.1rem 0.35rem;border-radius:4px;font-size:0.82em;">$1</code>');
+        }
+
         function formatRelativeTime(iso) {
             if (!iso) return 'Never';
             const dt = new Date(iso);
@@ -3308,7 +3318,14 @@
             const res = await apiFetch(`/api/v2/logs/groups/${encodeURIComponent(groupId)}/explain`, { method: 'POST' });
             const d = await res.json();
             if (res.ok) {
-                showToast(`${d.explanation}`, 'info');
+                const recs = Array.isArray(d.recommendations) && d.recommendations.length
+                    ? `<div style="margin-top:0.85rem;"><div class="form-label">Recommended Actions</div><ul style="padding-left:1.2rem;font-size:0.86rem;color:var(--text-secondary);">${d.recommendations.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul></div>`
+                    : '';
+                document.getElementById('reportModalTitle').textContent = `AI Log Root-Cause Analysis (${d.provider || 'analyzer'})`;
+                document.getElementById('reportModalBody').innerHTML = `<div style="font-size:0.88rem;line-height:1.6;">${formatRichText(d.explanation || '')}</div>${recs}`;
+                document.getElementById('reportModal').classList.add('open');
+            } else {
+                showToast(d.error || 'Failed to explain log group', 'error');
             }
         }
 
@@ -3323,8 +3340,8 @@
             const d = await res.json();
             const toolsUsed = (d.tools_called || d.tools_executed || []).join(', ');
             chatBox.innerHTML += `<div class="chat-bubble assistant">
-                <div>${escapeHtml(d.answer || d.error || 'Unable to answer.')}</div>
-                ${toolsUsed ? `<div class="mono" style="font-size:0.7rem;color:var(--text-muted);margin-top:0.4rem;">Tools: ${escapeHtml(toolsUsed)} • Mode: ${escapeHtml(d.mode || 'grounded')}</div>` : ''}
+                <div>${formatRichText(d.answer || d.error || 'Unable to answer.')}</div>
+                ${toolsUsed ? `<div class="mono" style="font-size:0.7rem;color:var(--text-muted);margin-top:0.4rem;">Tools: ${escapeHtml(toolsUsed)} • Provider: ${escapeHtml(d.provider || d.mode || 'grounded')}</div>` : ''}
             </div>`;
             chatBox.scrollTop = chatBox.scrollHeight;
         }
