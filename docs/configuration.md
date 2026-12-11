@@ -2,83 +2,66 @@
 
 ## Environment Variables
 
-### Required (Auto-set)
+### Server & Security
 ```bash
-DEPLOYMENT_URL="https://google.com"    # Default monitoring URL
-JWT_SECRET_KEY="monitor-key-2024"      # JWT secret
-PORT="5000"                            # Server port
+HOST="0.0.0.0"
+PORT="5000"
+FLASK_DEBUG="false"
+CORS_ORIGINS="*"
+JWT_SECRET_KEY="your-strong-random-jwt-secret"
+SECRET_KEY="your-strong-random-flask-secret"
+DEPLOYMENT_URL="https://google.com"
 ```
 
-### Optional - Database
+### Database (MongoDB Atlas + Automatic Local JSON Fallback)
 ```bash
-MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net/"
+MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority"
 MONGODB_DATABASE="sitepulse_ai"
+DATA_DIR=""    # Optional directory for local JSON fallback files & logs
 ```
 
-### Optional - Email Notifications
+### Optional — Bootstrap Admin User
 ```bash
-EMAIL_USER="your-email@gmail.com"
-EMAIL_PASSWORD="your-app-password"
-ADMIN_EMAIL="admin@company.com"
+ADMIN_USERNAME=""
+ADMIN_PASSWORD=""
+```
+
+### Optional — Email (SMTP) Notifications
+```bash
 SMTP_SERVER="smtp.gmail.com"
 SMTP_PORT="587"
+EMAIL_USER="your-email@gmail.com"
+EMAIL_PASSWORD="your-app-password"
+ADMIN_EMAIL="alerts@company.com"
 ```
 
-### Optional - Telegram Notifications
+### Optional — Telegram Notifications
 ```bash
 TELEGRAM_BOT_TOKEN="your-bot-token"
 TELEGRAM_CHAT_ID="your-chat-id"
 ```
 
-### Optional - Financial Monitoring
+### Optional — Slack / Discord / Custom Webhook Notifications
+```bash
+WEBHOOK_URL="https://discord.com/api/webhooks/..."
+```
+
+### Optional — Financial Monitoring
 ```bash
 SPHERON_API_KEY="your-spheron-api-key"
+SPHERON_PROJECT_ID="your-spheron-project-id"
 LOW_BALANCE_THRESHOLD="10.0"
 ```
 
-## Configuration Files
+## Local JSON Fallback Files (Auto-Created When `MONGODB_URI` Is Unset)
+- `users.json` — User accounts and PBKDF2 password hashes
+- `monitored_urls.json` — Monitored endpoints, recent check history, and SSL metadata
+- `incidents.json` — Open and resolved incidents
+- `reports.json` — Daily and weekly SLA report snapshots
 
-### users.json (Auto-created)
-```json
-{
-  "admin": {
-    "username": "admin",
-    "password_hash": "hashed_password",
-    "email": "admin@monitor.com",
-    "created_at": "2024-01-01T00:00:00"
-  }
-}
-```
-
-### monitored_urls.json (Auto-created)
-```json
-{
-  "https://example.com": {
-    "url": "https://example.com",
-    "status": "active",
-    "last_check": "2024-01-01T00:00:00",
-    "is_online": true,
-    "response_time": 150
-  }
-}
-```
-
-## Runtime Configuration
-
-### Monitoring Intervals
-- System metrics: 3 seconds
-- URL checks: On-demand
-- Balance checks: 30 seconds
-- Daily reports: Midnight
-- Weekly reports: Monday 9 AM
-
-### Alert Thresholds
-- CPU: 80%
-- Memory: 85%
-- Disk: 90%
-- Latency: 5000ms
-
-### Self-Healing Cooldowns
-- Fix deployment: 5 minutes
-- Memory cleanup: 1 minute
-- CPU optimization: 2 minutes
+## Runtime Defaults
+- **Telemetry loop interval**: 3 seconds
+- **Monitor check interval**: Configurable per monitor (`15s`, `30s`, `60s`, `300s`, `900s`)
+- **Daily reports**: Generated at midnight or on-demand via `POST /reports/generate`
+- **Weekly reports**: Generated Mondays at 09:00
+- **Alert thresholds**: CPU > 80%, Memory > 85%, Disk > 90%, Latency > 5000ms
