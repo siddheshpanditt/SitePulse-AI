@@ -44,5 +44,5 @@ export DEPLOYMENT_URL="https://your-website.com"
 export EMAIL_USER="your-email@gmail.com"
 export EMAIL_PASSWORD="your-app-password"
 export TELEGRAM_BOT_TOKEN="your-bot-token"
-export MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net/"
+export MONGODB_URI="mongodb+srv://<username>:<password>@<cluster-url>/"
 ```
