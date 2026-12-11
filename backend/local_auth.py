@@ -27,23 +27,25 @@ class LocalAuth:
             try:
                 with open(self.users_file, "r") as f:
                     data = json.load(f)
-                    if isinstance(data, dict) and data:
+                    if isinstance(data, dict):
                         return data
             except Exception as e:
-                logger.warning(f"Failed to read {self.users_file}, recreating defaults: {e}")
+                logger.warning(f"Failed to read {self.users_file}, starting fresh: {e}")
 
-        default_users = {
-            "admin": {
-                "username": "admin",
-                "password_hash": generate_password_hash("admin123"),
-                "email": "admin@sitepulse.ai",
+        initial_users = {}
+        admin_user = os.environ.get("ADMIN_USERNAME", "").strip()
+        admin_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
+        if admin_user and admin_pass:
+            initial_users[admin_user] = {
+                "username": admin_user,
+                "password_hash": generate_password_hash(admin_pass),
+                "email": os.environ.get("ADMIN_EMAIL", "admin@sitepulse.ai"),
                 "role": "admin",
                 "created_at": datetime.now(timezone.utc).isoformat(),
                 "last_login": None,
             }
-        }
-        self.save_users(default_users)
-        return default_users
+            self.save_users(initial_users)
+        return initial_users
 
     def save_users(self, users=None):
         if users is None:
@@ -81,11 +83,12 @@ class LocalAuth:
         if username in self.users:
             return False, "Username already exists"
 
+        role = "admin" if len(self.users) == 0 else "user"
         self.users[username] = {
             "username": username,
             "password_hash": generate_password_hash(password),
             "email": email,
-            "role": "user",
+            "role": role,
             "created_at": datetime.now(timezone.utc).isoformat(),
             "last_login": None,
         }

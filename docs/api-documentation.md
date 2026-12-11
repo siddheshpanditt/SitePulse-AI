@@ -6,8 +6,8 @@
 ```
 POST /auth/login
 {
-  "username": "admin",
-  "password": "admin123"
+  "username": "your_username",
+  "password": "your_password"
 }
 ```
 
@@ -68,8 +68,44 @@ Authorization: Bearer <token>
 POST /monitor-url
 Authorization: Bearer <token>
 {
+  "url": "https://example.com",
+  "name": "Example Production",
+  "check_interval": 60,
+  "expected_status": 200
+}
+```
+
+### Update Monitor
+```
+PUT /monitor-url
+Authorization: Bearer <token>
+{
+  "old_url": "https://example.com",
+  "new_url": "https://example.com",
+  "name": "Example Prod",
+  "check_interval": 30,
+  "expected_status": 200
+}
+```
+
+### Pause / Resume Monitor
+```
+POST /monitor-url/toggle
+Authorization: Bearer <token>
+{
   "url": "https://example.com"
 }
+```
+
+### Monitor Diagnostics & Percentiles (P50 / P95)
+```
+GET /monitor-details?url=https://example.com
+Authorization: Bearer <token>
+```
+
+### Public Status Page Feed (No Auth Required)
+```
+GET /api/public-status
 ```
 
 ### Get Monitored URLs
@@ -137,5 +173,34 @@ Authorization: Bearer <token>
 ### Send Test Notification
 ```
 POST /send-test-notification
+Authorization: Bearer <token>
+```
+
+### Setup Webhook (Slack / Discord / Generic)
+```
+POST /setup-webhook
+Authorization: Bearer <token>
+{
+  "webhook_url": "https://discord.com/api/webhooks/..."
+}
+```
+
+## Incidents & Reports
+
+### Get Incidents
+```
+GET /incidents
+Authorization: Bearer <token>
+```
+
+### Resolve Incident
+```
+POST /incidents/<incident_id>/resolve
+Authorization: Bearer <token>
+```
+
+### Generate Daily Report
+```
+POST /reports/generate
 Authorization: Bearer <token>
 ```

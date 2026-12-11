@@ -7,8 +7,7 @@ pip install -r requirements.txt && python3 app.py
 ```
 
 **Access**: http://localhost:5000  
-**Login**: admin / admin123  
-**OR Signup**: Create new account with any username/password
+**Signup / Login**: Create your account via the Sign Up tab or log in with an existing account
 
 ## 🌍 Monitor ANY Website
 1. Login or signup with new credentials

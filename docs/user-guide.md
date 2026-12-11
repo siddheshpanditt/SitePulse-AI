@@ -4,8 +4,7 @@
 
 ### Login/Signup
 1. Go to http://localhost:5000
-2. Login with admin/admin123 OR
-3. Click "Sign Up" to create new account
+2. Click **Create Account** to register a new user, or sign in with your existing credentials
 
 ### Dashboard Overview
 - **System Metrics**: CPU, Memory, Disk usage

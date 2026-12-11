@@ -78,10 +78,14 @@ class URLMonitor:
         parsed = urlparse(url)
         return parsed.netloc or url
 
-    def _classify_status(self, status_code, response_time, is_reachable):
+    def _classify_status(self, status_code, response_time, is_reachable, expected_status=200):
         if not is_reachable or status_code == 0 or status_code >= 500:
             return "down"
-        if status_code >= 400 or response_time > 2000:
+        if expected_status and status_code != int(expected_status):
+            if 200 <= status_code < 400 and expected_status == 200:
+                return "degraded" if response_time > 2000 else "operational"
+            return "down" if status_code >= 500 else "degraded"
+        if response_time > 2000:
             return "degraded"
         return "operational"
 
@@ -125,7 +129,7 @@ class URLMonitor:
             except Exception as e:
                 logger.warning(f"Failed to upsert monitor to MongoDB: {e}")
 
-    def add_url(self, url, user_id="default", name=None, check_interval=60):
+    def add_url(self, url, user_id="default", name=None, check_interval=60, expected_status=200):
         """Add URL to monitoring list with initial health and SSL check."""
         try:
             url = self._normalize_url(url)
@@ -141,8 +145,13 @@ class URLMonitor:
             except (TypeError, ValueError):
                 interval = 60
 
+            try:
+                exp_code = int(expected_status or 200)
+            except (TypeError, ValueError):
+                exp_code = 200
+
             friendly_name = (name or "").strip() or self._default_name(url)
-            result = self.check_url(url, persist=False, check_ssl=True)
+            result = self.check_url(url, persist=False, check_ssl=True, expected_status=exp_code)
 
             now_iso = datetime.now(timezone.utc).isoformat()
             check_entry = {
@@ -158,6 +167,8 @@ class URLMonitor:
                 "name": friendly_name,
                 "user_id": user_id,
                 "check_interval": interval,
+                "expected_status": exp_code,
+                "paused": False,
                 "status": result["status"],
                 "last_check": result["checked_at"],
                 "response_time": result["response_time"],
@@ -181,8 +192,8 @@ class URLMonitor:
         except Exception as e:
             return {"success": False, "message": f"Failed to add URL: {str(e)}"}
 
-    def update_url(self, old_url, new_url=None, name=None, check_interval=None):
-        """Edit an existing monitor's name, URL, or check interval."""
+    def update_url(self, old_url, new_url=None, name=None, check_interval=None, expected_status=None):
+        """Edit an existing monitor's name, URL, check interval, or expected status."""
         old_url = self._normalize_url(old_url)
         with self._lock:
             existing = self.monitored_urls.get(old_url)
@@ -199,6 +210,11 @@ class URLMonitor:
         if check_interval is not None:
             try:
                 updated["check_interval"] = max(10, min(86400, int(check_interval)))
+            except (TypeError, ValueError):
+                pass
+        if expected_status is not None:
+            try:
+                updated["expected_status"] = int(expected_status)
             except (TypeError, ValueError):
                 pass
 
@@ -222,13 +238,51 @@ class URLMonitor:
 
         return {"success": True, "message": "Monitor updated", "monitor": updated}
 
-    def check_url(self, url, persist=True, check_ssl=False):
+    def toggle_pause(self, url):
+        """Pause or resume monitoring for a URL."""
+        url = self._normalize_url(url)
+        with self._lock:
+            existing = self.monitored_urls.get(url)
+            if not existing:
+                return {"success": False, "message": "Monitor not found"}
+            updated = dict(existing)
+            new_paused = not bool(updated.get("paused", False))
+            updated["paused"] = new_paused
+            if new_paused:
+                updated["status"] = "paused"
+            else:
+                updated["status"] = "operational" if updated.get("is_online", True) else "down"
+            self.monitored_urls[url] = updated
+            self.save_urls()
+
+        if mongodb_client.is_connected():
+            try:
+                mongodb_client.upsert_monitor(updated)
+            except Exception as e:
+                logger.warning(f"Failed to persist pause state to MongoDB: {e}")
+
+        if not new_paused:
+            self.check_url(url, persist=True, check_ssl=False)
+            with self._lock:
+                updated = self.monitored_urls.get(url, updated)
+
+        return {
+            "success": True,
+            "paused": new_paused,
+            "monitor": updated,
+            "message": f"Monitor {'paused' if new_paused else 'resumed'}",
+        }
+
+    def check_url(self, url, persist=True, check_ssl=False, expected_status=None):
         """Check single URL status, latency, and optionally SSL expiry."""
         url = self._normalize_url(url)
         previous_status = None
+        stored_expected = 200
         with self._lock:
             if url in self.monitored_urls:
                 previous_status = self.monitored_urls[url].get("status")
+                stored_expected = self.monitored_urls[url].get("expected_status", 200)
+        exp_code = int(expected_status or stored_expected or 200)
 
         checked_at = datetime.now(timezone.utc).isoformat()
         try:
@@ -240,7 +294,7 @@ class URLMonitor:
                 headers={"User-Agent": "SitePulse-AI-Monitor/1.0"},
             )
             response_time = round((time.time() - start_time) * 1000, 2)
-            status = self._classify_status(response.status_code, response_time, True)
+            status = self._classify_status(response.status_code, response_time, True, expected_status=exp_code)
             is_online = status != "down"
             result = {
                 "url": url,
@@ -342,7 +396,9 @@ class URLMonitor:
                 m = dict(item)
                 m.setdefault("name", self._default_name(m["url"]))
                 m.setdefault("check_interval", 60)
-                m.setdefault("status", "operational" if m.get("is_online", True) else "down")
+                m.setdefault("expected_status", 200)
+                m.setdefault("paused", False)
+                m.setdefault("status", "paused" if m.get("paused") else ("operational" if m.get("is_online", True) else "down"))
                 m.setdefault("recent_checks", [])
                 m.setdefault("uptime_percentage", 100.0 if m.get("is_online", True) else 0.0)
                 normalized.append(m)
@@ -377,15 +433,19 @@ class URLMonitor:
         urls = self.get_monitored_urls(user_id)
         results = []
         for url_data in urls:
+            if url_data.get("paused"):
+                continue
             res = self.check_url(url_data["url"], persist=True, check_ssl=refresh_ssl)
             results.append(res)
         return results
 
     def check_due_monitors(self):
-        """Check only monitors whose check_interval has elapsed."""
+        """Check only active (non-paused) monitors whose check_interval has elapsed."""
         now = datetime.now(timezone.utc)
         results = []
         for url_data in self.get_monitored_urls():
+            if url_data.get("paused"):
+                continue
             interval = int(url_data.get("check_interval", 60) or 60)
             last_check = url_data.get("last_check")
             due = True
@@ -401,17 +461,51 @@ class URLMonitor:
                 results.append(self.check_url(url_data["url"], persist=True, check_ssl=False))
         return results
 
+    def get_monitor_percentiles(self, url):
+        """Compute min/avg/P50/P95/max latency statistics for a monitor."""
+        url = self._normalize_url(url)
+        samples = []
+        if mongodb_client.is_connected():
+            try:
+                docs = mongodb_client.get_check_history(url=url, limit=100)
+                samples = [float(d.get("response_time", 0)) for d in docs if d.get("is_online") and d.get("response_time")]
+            except Exception:
+                samples = []
+
+        if not samples:
+            with self._lock:
+                m = self.monitored_urls.get(url) or {}
+                samples = [float(c.get("response_time", 0)) for c in (m.get("recent_checks") or []) if c.get("is_online") and c.get("response_time")]
+
+        if not samples:
+            return {"count": 0, "min_ms": 0, "avg_ms": 0, "p50_ms": 0, "p95_ms": 0, "max_ms": 0}
+
+        ordered = sorted(samples)
+        n = len(ordered)
+        p50 = ordered[int(0.50 * (n - 1))]
+        p95 = ordered[int(0.95 * (n - 1))]
+        return {
+            "count": n,
+            "min_ms": round(ordered[0], 1),
+            "avg_ms": round(sum(ordered) / n, 1),
+            "p50_ms": round(p50, 1),
+            "p95_ms": round(p95, 1),
+            "max_ms": round(ordered[-1], 1),
+        }
+
     def get_summary(self):
         monitors = self.get_monitored_urls()
+        active_monitors = [m for m in monitors if not m.get("paused")]
         total = len(monitors)
-        operational = sum(1 for m in monitors if m.get("status") == "operational")
-        degraded = sum(1 for m in monitors if m.get("status") == "degraded")
-        down = sum(1 for m in monitors if m.get("status") == "down")
+        operational = sum(1 for m in active_monitors if m.get("status") == "operational")
+        degraded = sum(1 for m in active_monitors if m.get("status") == "degraded")
+        down = sum(1 for m in active_monitors if m.get("status") == "down")
+        paused = sum(1 for m in monitors if m.get("paused"))
 
-        latencies = [float(m.get("response_time", 0)) for m in monitors if m.get("is_online") and m.get("response_time")]
+        latencies = [float(m.get("response_time", 0)) for m in active_monitors if m.get("is_online") and m.get("response_time")]
         avg_latency = round(sum(latencies) / len(latencies), 1) if latencies else 0.0
 
-        uptimes = [float(m.get("uptime_percentage", 100.0)) for m in monitors]
+        uptimes = [float(m.get("uptime_percentage", 100.0)) for m in active_monitors]
         overall_uptime = round(sum(uptimes) / len(uptimes), 2) if uptimes else 100.0
 
         ssl_expiring_soon = 0
@@ -430,6 +524,7 @@ class URLMonitor:
             "operational": operational,
             "degraded": degraded,
             "down": down,
+            "paused": paused,
             "avg_response_time": avg_latency,
             "overall_uptime": overall_uptime,
             "ssl_expiring_soon": ssl_expiring_soon,

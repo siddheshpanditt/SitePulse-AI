@@ -28,8 +28,7 @@ python3 app.py
 
 ### 3. Access Dashboard
 - Open: http://localhost:5000
-- Login: admin / admin123
-- Or create new account
+- Click **Create Account** to register your workspace user and sign in
 
 ## Manual / Backend Installation
 

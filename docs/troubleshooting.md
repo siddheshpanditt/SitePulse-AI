@@ -26,9 +26,8 @@ python3 app.py
 ### Login Issues
 
 #### "Invalid credentials"
-- Default: admin / admin123
-- Create new account via signup
-- Check users.json file exists
+- Create an account via the **Create Account** tab
+- Verify `MONGODB_URI` is reachable (or check `users.json` in Local Fallback mode)
 
 #### "JWT token expired"
 - Refresh page and login again

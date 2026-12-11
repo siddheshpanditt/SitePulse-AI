@@ -684,12 +684,9 @@
 
                 <div class="feedback-banner" id="feedbackBanner"></div>
 
-                <div class="demo-box">
-                    <div>
-                        <div style="color: var(--text-secondary); font-weight: 500;">Demo access</div>
-                        <code>admin / admin123</code>
-                    </div>
-                    <button type="button" class="demo-fill-btn" onclick="fillDemo()">Use Demo</button>
+                <div style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-subtle); display: flex; align-items: center; justify-content: space-between; font-size: 0.8rem; color: var(--text-muted);">
+                    <span>Want live service health?</span>
+                    <a href="/status-page" style="color: var(--accent); text-decoration: none; font-weight: 600;">Public Status Page &rarr;</a>
                 </div>
             </div>
         </section>
@@ -721,7 +718,7 @@
         // Redirect immediately if already authenticated
         (async function checkExistingSession() {
             const token = localStorage.getItem('authToken');
-            if (!token || token === 'demo-token') return;
+            if (!token) return;
             try {
                 const res = await fetch('/status', { headers: { 'Authorization': `Bearer ${token}` } });
                 if (res.ok) {
@@ -762,13 +759,6 @@
             document.getElementById('authSubtitle').textContent = isLogin
                 ? 'Sign in to your SitePulse AI workspace'
                 : 'Start monitoring endpoints in under 30 seconds';
-        }
-
-        function fillDemo() {
-            switchTab('login');
-            document.getElementById('loginUsername').value = 'admin';
-            document.getElementById('loginPassword').value = 'admin123';
-            document.getElementById('loginUsername').focus();
         }
 
         document.getElementById('loginForm').addEventListener('submit', async function (e) {

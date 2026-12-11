@@ -94,10 +94,8 @@ try:
 except ImportError:
     class DummyLocalAuth:
         def create_user(self, username, password, email=''): return True, "User created"
-        def verify_user(self, username, password): 
-            if username == 'admin' and password == 'admin123':
-                return True, {'username': username}
-            return False, "Invalid credentials"
+        def verify_user(self, username, password):
+            return False, "Auth service unavailable"
     local_auth = DummyLocalAuth()
 
 try:
@@ -1145,11 +1143,12 @@ def add_monitored_url():
         url = data.get('url')
         name = data.get('name')
         check_interval = data.get('check_interval', 60)
+        expected_status = data.get('expected_status', 200)
 
         if not url:
             return jsonify({'error': 'URL is required', 'message': 'URL is required'}), 400
 
-        result = url_monitor.add_url(url, name=name, check_interval=check_interval)
+        result = url_monitor.add_url(url, name=name, check_interval=check_interval, expected_status=expected_status)
 
         if result['success']:
             add_real_time_log(socketio, metrics_data, f"Added monitor: {result['monitor']['name']} ({result['monitor']['url']})", 'info')
@@ -1175,11 +1174,18 @@ def update_monitored_url():
         new_url = data.get('new_url') or data.get('url')
         name = data.get('name')
         check_interval = data.get('check_interval')
+        expected_status = data.get('expected_status')
 
         if not old_url:
             return jsonify({'error': 'Monitor URL is required'}), 400
 
-        result = url_monitor.update_url(old_url, new_url=new_url, name=name, check_interval=check_interval)
+        result = url_monitor.update_url(
+            old_url,
+            new_url=new_url,
+            name=name,
+            check_interval=check_interval,
+            expected_status=expected_status,
+        )
         if result['success']:
             add_real_time_log(socketio, metrics_data, f"Updated monitor: {result['monitor']['name']}", 'info')
             socketio.emit('monitors_update', {
@@ -1191,6 +1197,56 @@ def update_monitored_url():
     except Exception as e:
         logger.error(f"Failed to update monitor: {e}")
         return jsonify({'error': 'Failed to update monitor'}), 500
+
+
+@app.route('/monitor-url/toggle', methods=['POST'])
+@jwt_required()
+def toggle_monitored_url():
+    """Pause or resume a monitor."""
+    try:
+        data = request.get_json() or {}
+        url = data.get('url')
+        if not url:
+            return jsonify({'error': 'URL is required'}), 400
+        result = url_monitor.toggle_pause(url)
+        if result['success']:
+            add_real_time_log(socketio, metrics_data, f"{result['message']}: {url}", 'info')
+            socketio.emit('monitors_update', {
+                'monitors': url_monitor.get_monitored_urls(),
+                'summary': url_monitor.get_summary(),
+            })
+            return jsonify(result)
+        return jsonify(result), 404
+    except Exception as e:
+        logger.error(f"Failed to toggle monitor: {e}")
+        return jsonify({'error': 'Failed to toggle monitor'}), 500
+
+
+@app.route('/monitor-details', methods=['GET'])
+@jwt_required()
+def get_monitor_details():
+    """Get deep diagnostics and P50/P95 latency percentiles for a monitored URL."""
+    try:
+        url = (request.args.get('url') or '').strip()
+        if not url:
+            return jsonify({'error': 'URL query parameter is required'}), 400
+
+        monitors = url_monitor.get_monitored_urls()
+        normalized = url_monitor._normalize_url(url) if hasattr(url_monitor, '_normalize_url') else url
+        monitor = next((m for m in monitors if m.get('url') == normalized or m.get('url') == url), None)
+        if not monitor:
+            return jsonify({'error': 'Monitor not found'}), 404
+
+        percentiles = url_monitor.get_monitor_percentiles(normalized) if hasattr(url_monitor, 'get_monitor_percentiles') else {}
+        diagnostics = advanced_monitor.get_comprehensive_status(normalized)
+        return jsonify({
+            'monitor': monitor,
+            'percentiles': percentiles,
+            'diagnostics': diagnostics,
+        })
+    except Exception as e:
+        logger.error(f"Failed to fetch monitor details: {e}")
+        return jsonify({'error': 'Failed to fetch monitor details'}), 500
 
 @app.route('/monitored-urls', methods=['GET'])
 @jwt_required()
@@ -1525,8 +1581,46 @@ def get_settings():
             'enabled': bool(getattr(notification_service, 'telegram_enabled', False)),
             'token_configured': bool(tg_token),
             'chat_id': os.environ.get('TELEGRAM_CHAT_ID', ''),
+        },
+        'webhook': {
+            'enabled': bool(getattr(notification_service, 'webhook_enabled', False)),
+            'url_configured': bool(os.environ.get('WEBHOOK_URL', '').strip()),
         }
     })
+
+
+@app.route('/setup-webhook', methods=['POST'])
+@jwt_required()
+def setup_webhook_notifications():
+    """Configure Slack / Discord / custom JSON webhook notifications."""
+    try:
+        data = request.get_json() or {}
+        webhook_url = (data.get('webhook_url') or '').strip()
+        if not webhook_url or not webhook_url.startswith(('http://', 'https://')):
+            return jsonify({'error': 'Valid HTTP/HTTPS webhook URL is required'}), 400
+
+        os.environ['WEBHOOK_URL'] = webhook_url
+        global notification_service
+        try:
+            from notification_service import reinitialize_notifications
+            notification_service = reinitialize_notifications()
+        except Exception:
+            pass
+
+        sent = notification_service.send_webhook(
+            "🚀 SitePulse AI Webhook Connected",
+            "Webhook alerts have been successfully configured for your workspace.",
+            severity="resolved",
+        )
+        add_real_time_log(socketio, metrics_data, "Webhook notification URL updated", 'info')
+        return jsonify({
+            'success': True,
+            'test_sent': sent,
+            'message': 'Webhook saved!' + (' Test alert delivered.' if sent else ' (Could not verify delivery; check URL.)')
+        })
+    except Exception as e:
+        logger.error(f"Failed to setup webhook: {e}")
+        return jsonify({'error': f'Failed to setup webhook: {str(e)}'}), 500
 
 
 @app.route('/setup-telegram', methods=['POST'])
@@ -1721,6 +1815,74 @@ def get_real_metrics():
         logger.error(f"Failed to get real metrics: {e}")
         return jsonify({'error': 'Failed to get metrics'}), 500
 
+@app.route('/api/public-status', methods=['GET'])
+def get_public_status():
+    """Sanitized public status payload for the public-facing /status-page."""
+    try:
+        monitors = url_monitor.get_monitored_urls()
+        summary = url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {}
+        incidents = incident_store.get_incidents(limit=15) if hasattr(incident_store, 'get_incidents') else []
+
+        down = summary.get('down', 0)
+        degraded = summary.get('degraded', 0)
+        if down > 0:
+            overall_status = 'outage'
+            overall_label = 'Partial Service Outage' if summary.get('operational', 0) > 0 else 'Major Service Outage'
+        elif degraded > 0:
+            overall_status = 'degraded'
+            overall_label = 'Degraded Performance'
+        else:
+            overall_status = 'operational'
+            overall_label = 'All Systems Operational'
+
+        public_monitors = [
+            {
+                'name': m.get('name') or m.get('url'),
+                'status': m.get('status', 'operational'),
+                'uptime_percentage': m.get('uptime_percentage', 100.0),
+                'response_time': m.get('response_time', 0),
+                'last_check': m.get('last_check'),
+                'recent_checks': [
+                    {
+                        'timestamp': c.get('timestamp'),
+                        'status': c.get('status'),
+                        'response_time': c.get('response_time'),
+                    }
+                    for c in (m.get('recent_checks') or [])[-24:]
+                ],
+                'ssl_days_remaining': (m.get('ssl_info') or {}).get('days_remaining'),
+            }
+            for m in monitors
+        ]
+
+        public_incidents = [
+            {
+                'id': i.get('id'),
+                'title': i.get('title'),
+                'message': i.get('message'),
+                'severity': i.get('severity'),
+                'status': i.get('status'),
+                'created_at': i.get('created_at'),
+                'resolved_at': i.get('resolved_at'),
+            }
+            for i in incidents
+        ]
+
+        return jsonify({
+            'service': 'SitePulse AI',
+            'overall_status': overall_status,
+            'overall_label': overall_label,
+            'overall_uptime': summary.get('overall_uptime', 100.0),
+            'avg_response_time': summary.get('avg_response_time', 0),
+            'monitors': public_monitors,
+            'incidents': public_incidents,
+            'updated_at': datetime.now().isoformat(),
+        })
+    except Exception as e:
+        logger.error(f"Public status endpoint error: {e}")
+        return jsonify({'error': 'Failed to load public status'}), 500
+
+
 @app.route('/')
 def serve_frontend():
     return send_from_directory('../frontend', 'auth.html')
@@ -1728,6 +1890,10 @@ def serve_frontend():
 @app.route('/dashboard')
 def serve_dashboard():
     return send_from_directory('../frontend', 'dynamic_dashboard.html')
+
+@app.route('/status-page')
+def serve_status_page():
+    return send_from_directory('../frontend', 'status_page.html')
 
 @app.route('/simple')
 def serve_simple():

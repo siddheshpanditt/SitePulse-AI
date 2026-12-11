@@ -124,17 +124,19 @@ class MongoDBClient:
         self.db.transactions.create_index([("created_at", DESCENDING)])
         self.db.balance_history.create_index([("checked_at", DESCENDING)])
 
-        # Seed default admin user if absent
-        if not self.db.users.find_one({"username": "admin"}):
+        # Optional bootstrap admin user only if explicitly configured via env vars
+        admin_user = os.environ.get("ADMIN_USERNAME", "").strip()
+        admin_pass = os.environ.get("ADMIN_PASSWORD", "").strip()
+        if admin_user and admin_pass and not self.db.users.find_one({"username": admin_user}):
             self.db.users.insert_one({
-                "username": "admin",
-                "password_hash": generate_password_hash("admin123"),
-                "email": "admin@sitepulse.ai",
+                "username": admin_user,
+                "password_hash": generate_password_hash(admin_pass),
+                "email": os.environ.get("ADMIN_EMAIL", "admin@sitepulse.ai"),
                 "role": "admin",
                 "created_at": datetime.now(timezone.utc),
                 "last_login": None,
             })
-            logger.info("Default admin user initialized in MongoDB")
+            logger.info(f"Bootstrap admin user '{admin_user}' initialized in MongoDB")
 
     # ------------------------------------------------------------------
     # Users

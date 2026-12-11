@@ -895,6 +895,7 @@
                         <span class="dot"></span>
                         <span id="storageText">Checking DB...</span>
                     </span>
+                    <a href="/status-page" target="_blank" rel="noopener" class="btn btn-secondary btn-sm hide-xs" style="text-decoration: none;">Status Page ↗</a>
                     <button class="btn btn-primary btn-sm" onclick="openMonitorModal()">+ Add Monitor</button>
                     <button class="icon-btn" onclick="toggleTheme()" id="themeBtn" title="Toggle theme">☀️</button>
                     <button class="btn btn-secondary btn-sm" onclick="logout()">Logout</button>
@@ -1011,6 +1012,7 @@
                                 <button class="filter-pill" data-filter="operational" onclick="setMonitorFilter('operational')">Operational</button>
                                 <button class="filter-pill" data-filter="degraded" onclick="setMonitorFilter('degraded')">Degraded</button>
                                 <button class="filter-pill" data-filter="down" onclick="setMonitorFilter('down')">Down</button>
+                                <button class="filter-pill" data-filter="paused" onclick="setMonitorFilter('paused')">Paused</button>
                             </div>
                         </div>
                         <div class="table-wrap" id="monitorsTableWrap"></div>
@@ -1250,7 +1252,7 @@
                                 <div class="card-title">Telegram Bot Alerts</div>
                                 <span class="status-pill" id="tgStatusPill">Not Configured</span>
                             </div>
-                            <form id="telegramSettingsForm" style="margin-bottom: 1.5rem;">
+                            <form id="telegramSettingsForm" style="margin-bottom: 1.25rem;">
                                 <div class="form-group">
                                     <label class="form-label">Bot Token</label>
                                     <input type="password" class="form-control" id="cfgTgToken" placeholder="123456:ABC-DEF..." required>
@@ -1261,6 +1263,20 @@
                                 </div>
                                 <button type="submit" class="btn btn-primary">Save &amp; Test Telegram</button>
                             </form>
+
+                            <div style="border-top: 1px solid var(--border-subtle); padding-top: 1rem; margin-bottom: 1.25rem;">
+                                <div class="card-header" style="margin-bottom: 0.65rem;">
+                                    <div class="card-title">Slack / Discord / Webhook Alerts</div>
+                                    <span class="status-pill" id="webhookStatusPill">Not Configured</span>
+                                </div>
+                                <form id="webhookSettingsForm">
+                                    <div class="form-group">
+                                        <label class="form-label">Webhook URL</label>
+                                        <input type="url" class="form-control" id="cfgWebhookUrl" placeholder="https://discord.com/api/webhooks/... or https://hooks.slack.com/..." required>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary btn-sm">Save &amp; Test Webhook</button>
+                                </form>
+                            </div>
 
                             <div style="border-top: 1px solid var(--border-subtle); padding-top: 1rem;">
                                 <div class="card-header" style="margin-bottom: 0.5rem;">
@@ -1294,15 +1310,21 @@
                     <label class="form-label">Endpoint URL</label>
                     <input type="text" class="form-control" id="monitorUrl" placeholder="https://example.com" required>
                 </div>
-                <div class="form-group">
-                    <label class="form-label">Check Interval (seconds)</label>
-                    <select class="form-control" id="monitorInterval">
-                        <option value="15">Every 15 seconds</option>
-                        <option value="30">Every 30 seconds</option>
-                        <option value="60" selected>Every 60 seconds</option>
-                        <option value="300">Every 5 minutes</option>
-                        <option value="900">Every 15 minutes</option>
-                    </select>
+                <div class="grid-2" style="margin-bottom: 0;">
+                    <div class="form-group">
+                        <label class="form-label">Check Interval (seconds)</label>
+                        <select class="form-control" id="monitorInterval">
+                            <option value="15">Every 15 seconds</option>
+                            <option value="30">Every 30 seconds</option>
+                            <option value="60" selected>Every 60 seconds</option>
+                            <option value="300">Every 5 minutes</option>
+                            <option value="900">Every 15 minutes</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Expected HTTP Status</label>
+                        <input type="number" class="form-control" id="monitorExpectedStatus" value="200" min="100" max="599">
+                    </div>
                 </div>
                 <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem;">
                     <button type="button" class="btn btn-secondary" onclick="closeMonitorModal()">Cancel</button>
@@ -1338,12 +1360,26 @@
         </div>
     </div>
 
+    <!-- Monitor Diagnostics Modal -->
+    <div class="modal-backdrop" id="diagnosticsModal">
+        <div class="modal-card" style="max-width: 680px;">
+            <div class="modal-head">
+                <div>
+                    <div class="modal-title" id="diagTitle">Monitor Diagnostics</div>
+                    <div class="mono" style="font-size: 0.76rem; color: var(--text-muted);" id="diagUrl"></div>
+                </div>
+                <button class="icon-btn" onclick="closeDiagnosticsModal()">✕</button>
+            </div>
+            <div id="diagBody"><div class="empty-state">Loading diagnostics...</div></div>
+        </div>
+    </div>
+
     <div class="toast-stack" id="toastStack"></div>
 
     <script>
         const state = {
             token: localStorage.getItem('authToken'),
-            username: localStorage.getItem('username') || 'admin',
+            username: localStorage.getItem('username') || 'user',
             monitors: [],
             incidents: [],
             dailyReports: [],
@@ -1353,11 +1389,12 @@
             socket: null,
             latencyChart: null,
             telemetryChart: null,
+            diagChart: null,
             pendingDeleteUrl: null,
             logs: []
         };
 
-        if (!state.token || state.token === 'demo-token') {
+        if (!state.token) {
             window.location.href = '/';
         }
 
@@ -1723,6 +1760,7 @@
         function statusPillHtml(status) {
             if (status === 'operational') return '<span class="status-pill live"><span class="dot"></span>Operational</span>';
             if (status === 'degraded') return '<span class="status-pill warn"><span class="dot"></span>Degraded</span>';
+            if (status === 'paused') return '<span class="status-pill"><span class="dot"></span>Paused</span>';
             return '<span class="status-pill down"><span class="dot"></span>Down</span>';
         }
 
@@ -1852,14 +1890,14 @@
                         ${filtered.map(m => `
                             <tr>
                                 <td>
-                                    <div class="monitor-name">${escapeHtml(m.name || m.url)}</div>
+                                    <div class="monitor-name" style="cursor: pointer;" onclick="inspectMonitor('${escapeHtml(m.url)}')">${escapeHtml(m.name || m.url)}</div>
                                     <a href="${escapeHtml(m.url)}" target="_blank" rel="noopener" class="monitor-url">${escapeHtml(m.url)}</a>
                                 </td>
                                 <td>${statusPillHtml(m.status)}</td>
                                 <td>${historyBarsHtml(m.recent_checks)}</td>
                                 <td class="mono">
                                     <div>${Math.round(m.response_time || 0)} ms</div>
-                                    <div style="font-size: 0.72rem; color: var(--text-muted);">HTTP ${m.status_code || 0}</div>
+                                    <div style="font-size: 0.72rem; color: var(--text-muted);">HTTP ${m.status_code || 0} (exp ${m.expected_status || 200})</div>
                                 </td>
                                 <td>${sslTextHtml(m.ssl_info)}</td>
                                 <td>
@@ -1867,8 +1905,10 @@
                                     <div style="font-size: 0.72rem; color: var(--text-muted);">${formatRelativeTime(m.last_check)}</div>
                                 </td>
                                 <td style="text-align: right;">
-                                    <div style="display: inline-flex; gap: 0.35rem;">
+                                    <div style="display: inline-flex; gap: 0.35rem; flex-wrap: wrap; justify-content: flex-end;">
+                                        <button class="btn btn-secondary btn-sm" onclick="inspectMonitor('${escapeHtml(m.url)}')">Inspect</button>
                                         <button class="btn btn-secondary btn-sm" onclick="checkMonitor('${escapeHtml(m.url)}')">Check</button>
+                                        <button class="btn btn-secondary btn-sm" onclick="togglePauseMonitor('${escapeHtml(m.url)}')">${m.paused ? 'Resume' : 'Pause'}</button>
                                         <button class="btn btn-secondary btn-sm" onclick="openEditMonitor('${escapeHtml(m.url)}')">Edit</button>
                                         <button class="btn btn-danger btn-sm" onclick="askDeleteMonitor('${escapeHtml(m.url)}')">Delete</button>
                                     </div>
@@ -1894,6 +1934,7 @@
             document.getElementById('monitorName').value = '';
             document.getElementById('monitorUrl').value = '';
             document.getElementById('monitorInterval').value = '60';
+            document.getElementById('monitorExpectedStatus').value = '200';
             document.getElementById('monitorModal').classList.add('open');
             document.getElementById('monitorUrl').focus();
         }
@@ -1906,6 +1947,7 @@
             document.getElementById('monitorName').value = m.name || '';
             document.getElementById('monitorUrl').value = m.url;
             document.getElementById('monitorInterval').value = String(m.check_interval || 60);
+            document.getElementById('monitorExpectedStatus').value = String(m.expected_status || 200);
             document.getElementById('monitorModal').classList.add('open');
         }
 
@@ -1919,6 +1961,7 @@
             const name = document.getElementById('monitorName').value.trim();
             const url = document.getElementById('monitorUrl').value.trim();
             const check_interval = Number(document.getElementById('monitorInterval').value);
+            const expected_status = Number(document.getElementById('monitorExpectedStatus').value || 200);
 
             const btn = document.getElementById('monitorSubmitBtn');
             btn.disabled = true;
@@ -1927,7 +1970,7 @@
             try {
                 const res = await apiFetch('/monitor-url', {
                     method: oldUrl ? 'PUT' : 'POST',
-                    body: JSON.stringify(oldUrl ? { old_url: oldUrl, new_url: url, name, check_interval } : { url, name, check_interval })
+                    body: JSON.stringify(oldUrl ? { old_url: oldUrl, new_url: url, name, check_interval, expected_status } : { url, name, check_interval, expected_status })
                 });
                 const data = await res.json();
                 if (res.ok && data.success) {
@@ -1944,6 +1987,103 @@
                 btn.textContent = 'Save Monitor';
             }
         });
+
+        async function togglePauseMonitor(url) {
+            try {
+                const res = await apiFetch('/monitor-url/toggle', {
+                    method: 'POST',
+                    body: JSON.stringify({ url })
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    showToast(data.message || 'Updated monitor state', 'info');
+                    await loadMonitors();
+                } else {
+                    showToast(data.error || 'Failed to toggle monitor', 'error');
+                }
+            } catch (err) {
+                showToast(`Error: ${err.message}`, 'error');
+            }
+        }
+
+        function closeDiagnosticsModal() {
+            document.getElementById('diagnosticsModal').classList.remove('open');
+            if (state.diagChart) {
+                state.diagChart.destroy();
+                state.diagChart = null;
+            }
+        }
+
+        async function inspectMonitor(url) {
+            document.getElementById('diagTitle').textContent = 'Monitor Diagnostics';
+            document.getElementById('diagUrl').textContent = url;
+            document.getElementById('diagBody').innerHTML = '<div class="empty-state">Running SSL, DNS, port, and percentile diagnostics...</div>';
+            document.getElementById('diagnosticsModal').classList.add('open');
+
+            try {
+                const res = await apiFetch(`/monitor-details?url=${encodeURIComponent(url)}`);
+                const data = await res.json();
+                if (!res.ok) {
+                    document.getElementById('diagBody').innerHTML = `<div class="empty-state">${escapeHtml(data.error || 'Failed to load diagnostics')}</div>`;
+                    return;
+                }
+                const m = data.monitor || {};
+                const p = data.percentiles || {};
+                const d = data.diagnostics || {};
+                const ssl = d.ssl_info || m.ssl_info || {};
+                document.getElementById('diagTitle').textContent = m.name || 'Monitor Diagnostics';
+
+                document.getElementById('diagBody').innerHTML = `
+                    <div class="grid-3" style="margin-bottom: 1rem;">
+                        <div class="kpi-card"><div class="kpi-label">P50 Latency</div><div class="kpi-value mono">${p.p50_ms ?? 0} ms</div></div>
+                        <div class="kpi-card"><div class="kpi-label">P95 Latency</div><div class="kpi-value mono">${p.p95_ms ?? 0} ms</div></div>
+                        <div class="kpi-card"><div class="kpi-label">Min / Max</div><div class="kpi-value mono" style="font-size: 1.1rem;">${p.min_ms ?? 0} / ${p.max_ms ?? 0} ms</div></div>
+                    </div>
+                    <div class="card" style="background: var(--bg-elevated); margin-bottom: 1rem;">
+                        <div class="card-title" style="margin-bottom: 0.5rem;">Recent Latency Sparkline</div>
+                        <div style="height: 150px;"><canvas id="diagSparkChart"></canvas></div>
+                    </div>
+                    <div class="card" style="background: var(--bg-elevated);">
+                        <div class="card-title" style="margin-bottom: 0.5rem;">SSL &amp; Network Probe</div>
+                        <div style="font-size: 0.84rem; color: var(--text-secondary); display: grid; gap: 0.35rem;">
+                            <div><strong>Host:</strong> <span class="mono">${escapeHtml(d.hostname || '—')}</span> &bull; <strong>DNS IP:</strong> <span class="mono">${escapeHtml(d.dns_resolution?.ip || d.dns_resolution?.error || 'N/A')}</span></div>
+                            <div><strong>Port ${d.port_status?.port || 443}:</strong> ${d.port_status?.open ? 'Open' : 'Closed'} &bull; <strong>Expected HTTP:</strong> <span class="mono">${m.expected_status || 200}</span></div>
+                            <div><strong>SSL Status:</strong> ${ssl.valid ? `Valid (expires ${escapeHtml(ssl.expires || '')})` : escapeHtml(ssl.error || 'N/A')}</div>
+                        </div>
+                    </div>
+                `;
+
+                const checks = (m.recent_checks || []).slice(-20);
+                const ctx = document.getElementById('diagSparkChart').getContext('2d');
+                if (state.diagChart) state.diagChart.destroy();
+                state.diagChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: checks.map(c => c.timestamp ? new Date(c.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''),
+                        datasets: [{
+                            label: 'Response Time (ms)',
+                            data: checks.map(c => c.response_time || 0),
+                            borderColor: '#6366f1',
+                            backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                            borderWidth: 2,
+                            tension: 0.35,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { ticks: { color: '#71717a', maxTicksLimit: 6, font: { size: 10 } }, grid: { display: false } },
+                            y: { beginAtZero: true, ticks: { color: '#71717a', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.08)' } }
+                        }
+                    }
+                });
+            } catch (err) {
+                document.getElementById('diagBody').innerHTML = `<div class="empty-state">Error: ${escapeHtml(err.message)}</div>`;
+            }
+        }
 
         async function checkMonitor(url) {
             showToast(`Probing ${url}...`, 'info');
@@ -2437,6 +2577,12 @@
                 tgPill.textContent = cfg.telegram?.enabled ? 'Configured' : 'Not Configured';
                 tgPill.className = cfg.telegram?.enabled ? 'status-pill live' : 'status-pill warn';
 
+                const whPill = document.getElementById('webhookStatusPill');
+                if (whPill) {
+                    whPill.textContent = cfg.webhook?.enabled ? 'Configured' : 'Not Configured';
+                    whPill.className = cfg.webhook?.enabled ? 'status-pill live' : 'status-pill warn';
+                }
+
                 const st = cfg.storage || {};
                 updateStorageBadge(st);
                 document.getElementById('settingsStorageInfo').innerHTML = `
@@ -2482,6 +2628,23 @@
                 });
                 const data = await res.json();
                 showToast(data.message || data.error || 'Telegram settings updated', res.ok ? 'success' : 'error');
+                await loadSettings();
+            } catch (err) {
+                showToast(`Error: ${err.message}`, 'error');
+            }
+        });
+
+        document.getElementById('webhookSettingsForm').addEventListener('submit', async function (e) {
+            e.preventDefault();
+            try {
+                const res = await apiFetch('/setup-webhook', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        webhook_url: document.getElementById('cfgWebhookUrl').value.trim()
+                    })
+                });
+                const data = await res.json();
+                showToast(data.message || data.error || 'Webhook updated', res.ok ? 'success' : 'error');
                 await loadSettings();
             } catch (err) {
                 showToast(`Error: ${err.message}`, 'error');

@@ -11,8 +11,7 @@ python3 app.py
 ## 🌐 Access the Application
 
 - **URL**: http://localhost:5000
-- **Username**: `admin`
-- **Password**: `admin123`
+- **Account**: Use the **Create Account** tab to register your workspace user
 
 ## ✨ Features Available
 

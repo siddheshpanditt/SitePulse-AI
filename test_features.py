@@ -25,9 +25,17 @@ def test_application():
         print("❌ Health check: FAILED (connection error)")
         return
     
-    # Test 2: Login
+    # Test 2: Signup & Login
     try:
-        login_data = {"username": "admin", "password": "admin123"}
+        import os, uuid
+        username = os.environ.get("TEST_USERNAME", f"testuser_{uuid.uuid4().hex[:6]}")
+        password = os.environ.get("TEST_PASSWORD", "SitePulseTest!2026")
+        requests.post(
+            f"{base_url}/auth/signup",
+            json={"username": username, "email": f"{username}@example.com", "password": password},
+            timeout=5,
+        )
+        login_data = {"username": username, "password": password}
         response = requests.post(f"{base_url}/auth/login", json=login_data, timeout=5)
         if response.status_code == 200:
             token = response.json().get('access_token')
