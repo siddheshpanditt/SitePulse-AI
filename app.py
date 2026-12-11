@@ -1,5 +1,16 @@
 import os
 import sys
+
+# Ensure gevent monkey-patching runs before requests/ssl/pymongo are imported
+# when running standalone or under a gevent-based server.
+if os.environ.get("DISABLE_GEVENT_PATCH", "").lower() != "true":
+    try:
+        from gevent import monkey
+
+        monkey.patch_all()
+    except ImportError:
+        pass
+
 import requests
 
 # Ensure backend directory is on sys.path so backend modules resolve cleanly
