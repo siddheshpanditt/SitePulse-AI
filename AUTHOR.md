@@ -6,7 +6,7 @@
 
 ### About the Creator
 
-Siddhesh Pandit is the creator and maintainer of Universal Website Monitor, an AI-powered website monitoring and self-healing system.
+Siddhesh Pandit is the creator and maintainer of SitePulse AI, an AI-powered website monitoring and self-healing system.
 
 ### Project Vision
 
@@ -15,7 +15,7 @@ To create a comprehensive, intelligent monitoring solution that not only tracks 
 ### Connect
 
 - **GitHub:** [siddheshpanditt](https://github.com/siddheshpanditt)
-- **Project Repository:** [Universal Website Monitor](https://github.com/siddheshpanditt/universal-website-monitor)
+- **Project Repository:** [SitePulse AI](https://github.com/siddheshpanditt/SitePulse-AI)
 
 ### Contributions Welcome
 

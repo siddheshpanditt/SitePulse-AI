@@ -15,6 +15,8 @@ venv.bak/
 *.sqlite3
 users.json
 monitored_urls.json
+incidents.json
+reports.json
 actions.log
 
 # Logs

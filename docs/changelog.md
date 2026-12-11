@@ -7,14 +7,14 @@
 #### Features Added
 - **AI-Powered Monitoring**: Failure prediction and root cause analysis
 - **Real-time Dashboard**: Live system metrics with WebSocket updates
-- **Universal URL Monitor**: Monitor any website globally
+- **Global URL Monitor**: Monitor any website globally
 - **Self-Healing System**: Automatic recovery from failures
 - **Smart Notifications**: Email and Telegram alerts with intelligent filtering
 - **User Authentication**: JWT-based login/signup system
 - **Financial Tracking**: Balance monitoring with demo mode
 - **Production Logging**: Enterprise-grade audit trails
 - **Mobile Responsive**: Works on all devices
-- **One-Command Setup**: `python3 RUN.py` starts everything
+- **One-Command Setup**: `python3 app.py` starts everything
 
 #### AI Features
 - Failure probability prediction

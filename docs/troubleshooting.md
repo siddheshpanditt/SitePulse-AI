@@ -6,7 +6,7 @@
 
 #### "No module named 'Flask'"
 ```bash
-pip install Flask Flask-CORS Flask-JWT-Extended Flask-SocketIO requests psutil
+pip install -r requirements.txt
 ```
 
 #### "Port 5000 already in use"
@@ -19,8 +19,8 @@ export PORT=8080
 
 #### "Permission denied"
 ```bash
-chmod +x RUN.py
-python3 RUN.py
+chmod +x app.py
+python3 app.py
 ```
 
 ### Login Issues
@@ -85,7 +85,7 @@ python3 RUN.py
 Enable debug logging:
 ```bash
 export DEBUG=true
-python3 RUN.py
+python3 app.py
 ```
 
 ## Log Files

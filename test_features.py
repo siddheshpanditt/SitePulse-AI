@@ -11,7 +11,7 @@ def test_application():
     """Test all application features"""
     base_url = "http://localhost:5000"
     
-    print("🧪 Testing Universal Website Monitor Features")
+    print("🧪 Testing SitePulse AI Features")
     print("=" * 50)
     
     # Test 1: Health check

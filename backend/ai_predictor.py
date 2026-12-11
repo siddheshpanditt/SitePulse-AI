@@ -47,7 +47,12 @@ class AIPredictor:
     def predict_failure_probability(self):
         """Predict probability of failure in next 30 minutes"""
         if len(self.cpu_history) < 10:
-            return {'probability': 0, 'confidence': 'low', 'factors': []}
+            return {
+                'probability': 0,
+                'confidence': 'low',
+                'factors': [],
+                'recommendation': 'Collecting baseline telemetry (waiting for at least 10 samples).'
+            }
         
         risk_factors = []
         risk_score = 0

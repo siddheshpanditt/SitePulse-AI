@@ -52,6 +52,8 @@ class DepositMonitor:
 
     def log_transaction(self, transaction_type, amount, balance_after, description, transaction_id=None):
         """Log transaction to database"""
+        if not mongodb_client.is_configured():
+            return
         try:
             mongodb_client.insert_transaction(
                 transaction_type, amount, balance_after, description, transaction_id
@@ -62,6 +64,8 @@ class DepositMonitor:
 
     def log_balance_check(self, balance):
         """Log balance check to history"""
+        if not mongodb_client.is_configured():
+            return
         try:
             mongodb_client.insert_balance_history(balance)
         except Exception as e:
@@ -104,6 +108,8 @@ class DepositMonitor:
 
     def get_transaction_history(self, days=30):
         """Get transaction history from database"""
+        if not mongodb_client.is_configured():
+            return []
         try:
             transactions = mongodb_client.get_transactions(days)
             return [{
@@ -120,6 +126,8 @@ class DepositMonitor:
 
     def get_balance_history(self, days=7):
         """Get balance history for charts"""
+        if not mongodb_client.is_configured():
+            return []
         try:
             history = mongodb_client.get_balance_history(days)
             return [{

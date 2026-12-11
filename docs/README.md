@@ -1,4 +1,4 @@
-# 📚 Universal Website Monitor - Documentation
+# 📚 SitePulse AI - Documentation
 
 Complete documentation for the AI-Powered Website Monitoring & Self-Healing System.
 

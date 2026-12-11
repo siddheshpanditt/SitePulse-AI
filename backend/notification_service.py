@@ -81,7 +81,7 @@ class NotificationService:
         duration_text = f" (Down for {downtime_duration})" if downtime_duration else ""
         
         email_body = f"""
-        <h2>🚨 Deployment Monitor Alert</h2>
+        <h2>🚨 SitePulse AI Alert</h2>
         <p><strong>Status:</strong> Server is DOWN{duration_text}</p>
         <p><strong>URL:</strong> {deployment_url}</p>
         <p><strong>Time:</strong> {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>
@@ -158,9 +158,9 @@ class NotificationService:
         if not self.email_enabled:
             raise Exception("Email not configured")
         
-        subject = "🚀 Website Monitor - Email Test"
+        subject = "🚀 SitePulse AI - Email Test"
         body = f"""
-        <h2>🚀 Universal Website Monitor</h2>
+        <h2>🚀 SitePulse AI</h2>
         <p>This is a test email from your monitoring system!</p>
         
         <h3>✅ Email notifications are working correctly.</h3>

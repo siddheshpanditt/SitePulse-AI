@@ -1,469 +1,879 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>🚀 AI Deployment Monitor - Login</title>
+    <title>SitePulse AI — Observability & Self-Healing Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <style>
+        :root,
+        [data-theme="dark"] {
+            --bg-canvas: #09090b;
+            --bg-surface: #111115;
+            --bg-elevated: #18181d;
+            --bg-input: #0e0e12;
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.16);
+            --text-primary: #fafafa;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent: #6366f1;
+            --accent-hover: #4f46e5;
+            --accent-soft: rgba(99, 102, 241, 0.14);
+            --emerald: #10b981;
+            --emerald-soft: rgba(16, 185, 129, 0.14);
+            --rose: #f43f5e;
+            --rose-soft: rgba(244, 63, 94, 0.14);
+            --grid-line: rgba(255, 255, 255, 0.03);
+            --shadow-card: 0 24px 60px -15px rgba(0, 0, 0, 0.65);
+        }
+
+        [data-theme="light"] {
+            --bg-canvas: #f8fafc;
+            --bg-surface: #ffffff;
+            --bg-elevated: #f1f5f9;
+            --bg-input: #ffffff;
+            --border-subtle: rgba(15, 23, 42, 0.09);
+            --border-strong: rgba(15, 23, 42, 0.18);
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --text-muted: #64748b;
+            --accent: #4f46e5;
+            --accent-hover: #4338ca;
+            --accent-soft: rgba(79, 70, 229, 0.1);
+            --emerald: #059669;
+            --emerald-soft: rgba(5, 150, 105, 0.12);
+            --rose: #e11d48;
+            --rose-soft: rgba(225, 29, 72, 0.1);
+            --grid-line: rgba(15, 23, 42, 0.04);
+            --shadow-card: 0 20px 50px -15px rgba(15, 23, 42, 0.12);
+        }
+
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        
+
         body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-canvas);
+            color: var(--text-primary);
             min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 10px;
-            box-sizing: border-box;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.2s ease, color 0.2s ease;
         }
-        
-        .auth-container {
-            background: rgba(255,255,255,0.95);
-            border-radius: 20px;
-            padding: 30px 20px;
-            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
-            backdrop-filter: blur(15px);
-            width: 90%;
-            max-width: 450px;
-            text-align: center;
-            position: relative;
-            animation: slideIn 0.8s ease-out;
-            margin: 20px;
-        }
-        
-        @keyframes slideIn {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-        
-        .logo {
-            font-size: 3em;
-            margin-bottom: 10px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-        
-        .auth-container h1 {
-            color: #4a5568;
-            margin-bottom: 10px;
-            font-size: 1.8em;
-        }
-        
-        .subtitle {
-            color: #718096;
-            margin-bottom: 30px;
-            font-size: 1.1em;
-        }
-        
-        .form-group {
-            margin-bottom: 20px;
-            text-align: left;
-        }
-        
-        .form-group label {
-            display: block;
-            margin-bottom: 8px;
-            color: #4a5568;
-            font-weight: 600;
-        }
-        
-        .form-control {
-            width: 100%;
-            padding: 15px;
-            border: 2px solid #e2e8f0;
-            border-radius: 10px;
-            font-size: 1em;
-            transition: all 0.3s ease;
-            background: rgba(255,255,255,0.9);
-        }
-        
-        .form-control:focus {
-            outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
-            transform: translateY(-2px);
-        }
-        
-        .btn {
-            width: 100%;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            padding: 15px;
-            border-radius: 10px;
-            cursor: pointer;
-            font-size: 1.1em;
-            font-weight: 600;
-            transition: all 0.3s ease;
-            margin-top: 10px;
+
+        .auth-shell {
+            min-height: 100vh;
+            display: grid;
+            grid-template-columns: 1.1fr 0.9fr;
             position: relative;
             overflow: hidden;
         }
-        
-        .btn:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+
+        .bg-grid {
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+            background-size: 48px 48px;
+            pointer-events: none;
+            z-index: 0;
         }
-        
-        .btn:active {
-            transform: translateY(0);
+
+        .bg-glow {
+            position: fixed;
+            top: -180px;
+            left: -120px;
+            width: 680px;
+            height: 680px;
+            background: radial-gradient(circle, rgba(99, 102, 241, 0.18) 0%, rgba(16, 185, 129, 0.06) 45%, transparent 70%);
+            pointer-events: none;
+            z-index: 0;
         }
-        
-        .btn::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: -100%;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
-            transition: left 0.5s;
+
+        /* Left Brand Panel */
+        .brand-panel {
+            position: relative;
+            z-index: 1;
+            padding: 3rem 4rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            border-right: 1px solid var(--border-subtle);
         }
-        
-        .btn:hover::before {
-            left: 100%;
+
+        .brand-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
         }
-        
-        .message {
-            margin-top: 15px;
-            padding: 10px;
-            border-radius: 8px;
-            font-weight: 600;
-        }
-        
-        .error {
-            background: #fed7d7;
-            color: #c53030;
-            border: 1px solid #feb2b2;
-        }
-        
-        .success {
-            background: #c6f6d5;
-            color: #2f855a;
-            border: 1px solid #9ae6b4;
-        }
-        
-        .toggle-form {
-            margin-top: 25px;
-            color: #718096;
-        }
-        
-        .toggle-form a {
-            color: #667eea;
+
+        .brand-mark {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.75rem;
             text-decoration: none;
+            color: var(--text-primary);
+        }
+
+        .logo-badge {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #6366f1 0%, #10b981 100%);
+            display: grid;
+            place-items: center;
+            color: #fff;
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+        }
+
+        .brand-name {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-weight: 700;
+            font-size: 1.15rem;
+            letter-spacing: -0.02em;
+        }
+
+        .live-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.35rem 0.75rem;
+            border-radius: 999px;
+            background: var(--emerald-soft);
+            color: var(--emerald);
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            font-size: 0.75rem;
             font-weight: 600;
-            transition: color 0.3s ease;
+            font-family: 'JetBrains Mono', monospace;
         }
-        
-        .toggle-form a:hover {
-            color: #5a67d8;
-            text-decoration: underline;
-        }
-        
-        .demo-info {
-            background: linear-gradient(135deg, #e6fffa 0%, #b2f5ea 100%);
-            border: 1px solid #81e6d9;
-            border-radius: 10px;
-            padding: 15px;
-            margin-bottom: 20px;
-            color: #234e52;
-            font-size: 0.9em;
-        }
-        
-        .features {
-            text-align: left;
-            margin-top: 20px;
-            padding: 15px;
-            background: #f7fafc;
-            border-radius: 10px;
-            font-size: 0.85em;
-        }
-        
-        @media (max-width: 480px) {
-            .auth-container {
-                padding: 20px 15px;
-                margin: 10px;
-                border-radius: 15px;
-            }
-            
-            .auth-container h1 {
-                font-size: 1.5em;
-            }
-            
-            .logo {
-                font-size: 2.5em;
-            }
-            
-            .subtitle {
-                font-size: 1em;
-            }
-            
-            .form-control {
-                padding: 12px;
-                font-size: 16px; /* Prevents zoom on iOS */
-            }
-            
-            .btn {
-                padding: 12px;
-                font-size: 1em;
-            }
-            
-            .features {
-                font-size: 0.8em;
-                padding: 12px;
-            }
-            
-            .demo-info {
-                font-size: 0.85em;
-                padding: 12px;
-            }
-        }
-        
-        .features h4 {
-            color: #4a5568;
-            margin-bottom: 10px;
-        }
-        
-        .features ul {
-            list-style: none;
-            padding: 0;
-        }
-        
-        .features li {
-            padding: 3px 0;
-            color: #718096;
-        }
-        
-        .features li::before {
-            content: '✅ ';
-            margin-right: 8px;
-        }
-        
-        .loading {
-            display: none;
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(255,255,255,0.9);
-            border-radius: 10px;
-            padding: 20px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
-        }
-        
-        .spinner {
-            border: 3px solid #f3f3f3;
-            border-top: 3px solid #667eea;
+
+        .pulse-dot {
+            width: 7px;
+            height: 7px;
             border-radius: 50%;
+            background: var(--emerald);
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            animation: pulseRing 2s infinite;
+        }
+
+        @keyframes pulseRing {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+            70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        .hero-copy {
+            max-width: 540px;
+            margin: 2.5rem 0;
+        }
+
+        .hero-eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--accent);
+            margin-bottom: 1rem;
+        }
+
+        .hero-copy h1 {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: clamp(2rem, 3.2vw, 2.85rem);
+            font-weight: 800;
+            line-height: 1.12;
+            letter-spacing: -0.03em;
+            margin-bottom: 1rem;
+        }
+
+        .hero-copy p {
+            color: var(--text-secondary);
+            font-size: 1rem;
+            max-width: 480px;
+        }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.9rem;
+            margin-top: 2rem;
+        }
+
+        .feature-item {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 1rem;
+            transition: border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        .feature-item:hover {
+            border-color: var(--border-strong);
+            transform: translateY(-1px);
+        }
+
+        .feature-icon {
             width: 30px;
             height: 30px;
-            animation: spin 1s linear infinite;
-            margin: 0 auto 10px;
+            border-radius: 8px;
+            background: var(--accent-soft);
+            color: var(--accent);
+            display: grid;
+            place-items: center;
+            margin-bottom: 0.65rem;
         }
-        
+
+        .feature-item h3 {
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .feature-item p {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            line-height: 1.45;
+        }
+
+        .telemetry-strip {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 0.85rem 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+        }
+
+        .telemetry-bars {
+            display: flex;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .telemetry-bars span {
+            width: 4px;
+            height: 14px;
+            border-radius: 2px;
+            background: var(--emerald);
+            opacity: 0.85;
+        }
+
+        /* Right Auth Panel */
+        .form-panel {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 2rem;
+        }
+
+        .top-controls {
+            position: absolute;
+            top: 1.5rem;
+            right: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .theme-btn {
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-secondary);
+            border-radius: 9px;
+            padding: 0.5rem 0.7rem;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.8rem;
+            font-weight: 500;
+            transition: all 0.15s ease;
+        }
+
+        .theme-btn:hover {
+            color: var(--text-primary);
+            border-color: var(--border-strong);
+        }
+
+        .auth-card {
+            width: 100%;
+            max-width: 420px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 16px;
+            padding: 2rem;
+            box-shadow: var(--shadow-card);
+        }
+
+        .auth-card-header {
+            margin-bottom: 1.5rem;
+        }
+
+        .auth-card-header h2 {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 1.35rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.3rem;
+        }
+
+        .auth-card-header p {
+            color: var(--text-secondary);
+            font-size: 0.875rem;
+        }
+
+        .tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 4px;
+            margin-bottom: 1.5rem;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 0.55rem 0.75rem;
+            border-radius: 7px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .tab-btn.active {
+            background: var(--bg-elevated);
+            color: var(--text-primary);
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        }
+
+        .form-group {
+            margin-bottom: 1rem;
+        }
+
+        .form-label {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            margin-bottom: 0.4rem;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 0.68rem 0.85rem;
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
+            border-radius: 9px;
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            font-family: inherit;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-soft);
+        }
+
+        .form-input.invalid {
+            border-color: var(--rose);
+        }
+
+        .field-error {
+            font-size: 0.75rem;
+            color: var(--rose);
+            margin-top: 0.3rem;
+            display: none;
+        }
+
+        .field-error.visible {
+            display: block;
+        }
+
+        .submit-btn {
+            width: 100%;
+            margin-top: 0.5rem;
+            padding: 0.75rem 1rem;
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            border-radius: 9px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            transition: background-color 0.15s ease, transform 0.1s ease;
+        }
+
+        .submit-btn:hover:not(:disabled) {
+            background: var(--accent-hover);
+        }
+
+        .submit-btn:disabled {
+            opacity: 0.65;
+            cursor: not-allowed;
+        }
+
+        .spinner {
+            width: 15px;
+            height: 15px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            display: none;
+        }
+
+        .submit-btn.loading .spinner {
+            display: inline-block;
+        }
+
         @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .feedback-banner {
+            margin-top: 1rem;
+            padding: 0.7rem 0.85rem;
+            border-radius: 9px;
+            font-size: 0.82rem;
+            font-weight: 500;
+            display: none;
+        }
+
+        .feedback-banner.error {
+            display: block;
+            background: var(--rose-soft);
+            color: var(--rose);
+            border: 1px solid rgba(244, 63, 94, 0.25);
+        }
+
+        .feedback-banner.success {
+            display: block;
+            background: var(--emerald-soft);
+            color: var(--emerald);
+            border: 1px solid rgba(16, 185, 129, 0.25);
+        }
+
+        .demo-box {
+            margin-top: 1.25rem;
+            padding: 0.8rem 0.95rem;
+            border-radius: 10px;
+            background: var(--bg-elevated);
+            border: 1px dashed var(--border-strong);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            font-size: 0.8rem;
+        }
+
+        .demo-box code {
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--text-primary);
+            font-size: 0.76rem;
+        }
+
+        .demo-fill-btn {
+            background: transparent;
+            border: 1px solid var(--border-strong);
+            color: var(--text-primary);
+            border-radius: 7px;
+            padding: 0.35rem 0.65rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .demo-fill-btn:hover {
+            background: var(--accent-soft);
+            border-color: var(--accent);
+        }
+
+        @media (max-width: 960px) {
+            .auth-shell {
+                grid-template-columns: 1fr;
+            }
+            .brand-panel {
+                padding: 2rem 1.5rem 1.5rem;
+                border-right: none;
+                border-bottom: 1px solid var(--border-subtle);
+            }
+            .feature-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .telemetry-strip {
+                display: none;
+            }
+            .form-panel {
+                padding: 2rem 1.25rem 3rem;
+            }
+        }
+
+        @media (max-width: 540px) {
+            .feature-grid {
+                grid-template-columns: 1fr;
+            }
+            .auth-card {
+                padding: 1.5rem;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="auth-container">
-        <div class="logo">🚀</div>
-        <h1>AI Deployment Monitor</h1>
-        <p class="subtitle">Autonomous Self-Healing System</p>
-        
-        <div class="demo-info">
-            <strong>🎯 Demo Credentials:</strong><br>
-            Username: <code>admin</code><br>
-            Password: <code>admin123</code>
-        </div>
-        
-        <!-- Login Form -->
-        <form id="loginForm" style="display: block;">
-            <div class="form-group">
-                <label for="loginUsername">Username</label>
-                <input type="text" class="form-control" id="loginUsername" value="admin" required>
+    <div class="bg-grid"></div>
+    <div class="bg-glow"></div>
+
+    <div class="auth-shell">
+        <section class="brand-panel">
+            <div class="brand-header">
+                <a href="/" class="brand-mark">
+                    <div class="logo-badge">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                        </svg>
+                    </div>
+                    <span class="brand-name">SitePulse AI</span>
+                </a>
+                <span class="live-pill">
+                    <span class="pulse-dot"></span>
+                    Telemetry Online
+                </span>
             </div>
-            
-            <div class="form-group">
-                <label for="loginPassword">Password</label>
-                <input type="password" class="form-control" id="loginPassword" value="admin123" required>
+
+            <div class="hero-copy">
+                <div class="hero-eyebrow">Autonomous Observability Platform</div>
+                <h1>Know before your users notice.</h1>
+                <p>Monitor global endpoints, SSL certificates, and host telemetry in real time—with AI anomaly prediction and automated self-healing built in.</p>
+
+                <div class="feature-grid">
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        </div>
+                        <h3>Real-Time WebSockets</h3>
+                        <p>Live 3-second telemetry streams and instant monitor status updates.</p>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                        </div>
+                        <h3>SSL Expiration Tracking</h3>
+                        <p>Automated certificate inspection with early renewal countdowns.</p>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4v2h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z"/></svg>
+                        </div>
+                        <h3>AI Anomaly Detection</h3>
+                        <p>Predictive failure probability &amp; automated root-cause analysis.</p>
+                    </div>
+                    <div class="feature-item">
+                        <div class="feature-icon">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                        </div>
+                        <h3>Email &amp; Telegram Alerts</h3>
+                        <p>Smart alert deduplication with instant downtime &amp; recovery notices.</p>
+                    </div>
+                </div>
             </div>
-            
-            <button type="submit" class="btn">🔐 Login to Dashboard</button>
-        </form>
-        
-        <!-- Signup Form -->
-        <form id="signupForm" style="display: none;">
-            <div class="form-group">
-                <label for="signupUsername">Username</label>
-                <input type="text" class="form-control" id="signupUsername" required>
+
+            <div class="telemetry-strip">
+                <span>api.sitepulse.ai &bull; HTTP 200 &bull; 18ms</span>
+                <div class="telemetry-bars" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <span>SSL 84d remaining</span>
             </div>
-            
-            <div class="form-group">
-                <label for="signupEmail">Email</label>
-                <input type="email" class="form-control" id="signupEmail" required>
+        </section>
+
+        <section class="form-panel">
+            <div class="top-controls">
+                <button type="button" class="theme-btn" id="themeToggle" onclick="toggleTheme()">
+                    <span id="themeIcon">☀️</span>
+                    <span id="themeLabel">Light</span>
+                </button>
             </div>
-            
-            <div class="form-group">
-                <label for="signupPassword">Password</label>
-                <input type="password" class="form-control" id="signupPassword" required>
+
+            <div class="auth-card">
+                <div class="auth-card-header">
+                    <h2 id="authTitle">Welcome back</h2>
+                    <p id="authSubtitle">Sign in to your SitePulse AI workspace</p>
+                </div>
+
+                <div class="tabs" role="tablist">
+                    <button type="button" class="tab-btn active" id="loginTab" onclick="switchTab('login')">Sign In</button>
+                    <button type="button" class="tab-btn" id="signupTab" onclick="switchTab('signup')">Create Account</button>
+                </div>
+
+                <!-- Login Form -->
+                <form id="loginForm" novalidate>
+                    <div class="form-group">
+                        <label class="form-label" for="loginUsername">Username</label>
+                        <input type="text" class="form-input" id="loginUsername" placeholder="Enter username" autocomplete="username" required>
+                        <div class="field-error" id="loginUsernameErr">Username is required.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="loginPassword">Password</label>
+                        <input type="password" class="form-input" id="loginPassword" placeholder="Enter password" autocomplete="current-password" required>
+                        <div class="field-error" id="loginPasswordErr">Password is required.</div>
+                    </div>
+
+                    <button type="submit" class="submit-btn" id="loginSubmit">
+                        <span class="spinner"></span>
+                        <span>Sign in to Dashboard</span>
+                    </button>
+                </form>
+
+                <!-- Signup Form -->
+                <form id="signupForm" style="display: none;" novalidate>
+                    <div class="form-group">
+                        <label class="form-label" for="signupUsername">Username</label>
+                        <input type="text" class="form-input" id="signupUsername" placeholder="Choose a username" autocomplete="username" required>
+                        <div class="field-error" id="signupUsernameErr">Username must be at least 3 characters.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="signupEmail">Work Email</label>
+                        <input type="email" class="form-input" id="signupEmail" placeholder="you@company.com" autocomplete="email" required>
+                        <div class="field-error" id="signupEmailErr">Please enter a valid email address.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="signupPassword">Password</label>
+                        <input type="password" class="form-input" id="signupPassword" placeholder="Minimum 6 characters" autocomplete="new-password" required>
+                        <div class="field-error" id="signupPasswordErr">Password must be at least 6 characters.</div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="confirmPassword">Confirm Password</label>
+                        <input type="password" class="form-input" id="confirmPassword" placeholder="Re-enter password" autocomplete="new-password" required>
+                        <div class="field-error" id="confirmPasswordErr">Passwords do not match.</div>
+                    </div>
+
+                    <button type="submit" class="submit-btn" id="signupSubmit">
+                        <span class="spinner"></span>
+                        <span>Create Account</span>
+                    </button>
+                </form>
+
+                <div class="feedback-banner" id="feedbackBanner"></div>
+
+                <div class="demo-box">
+                    <div>
+                        <div style="color: var(--text-secondary); font-weight: 500;">Demo access</div>
+                        <code>admin / admin123</code>
+                    </div>
+                    <button type="button" class="demo-fill-btn" onclick="fillDemo()">Use Demo</button>
+                </div>
             </div>
-            
-            <div class="form-group">
-                <label for="confirmPassword">Confirm Password</label>
-                <input type="password" class="form-control" id="confirmPassword" required>
-            </div>
-            
-            <button type="submit" class="btn">🚀 Create Account</button>
-        </form>
-        
-        <div id="message"></div>
-        
-        <div class="toggle-form">
-            <span id="toggleText">Don't have an account?</span>
-            <a href="#" id="toggleLink" onclick="toggleForm()">Sign up</a>
-        </div>
-        
-        <div class="features">
-            <h4>🤖 AI-Powered Features:</h4>
-            <ul>
-                <li>Real-time deployment monitoring</li>
-                <li>Autonomous failure detection</li>
-                <li>Self-healing mechanisms</li>
-                <li>Resource optimization</li>
-                <li>Predictive analytics</li>
-                <li>Smart alerting system</li>
-            </ul>
-        </div>
-        
-        <div class="loading" id="loading">
-            <div class="spinner"></div>
-            <div>Authenticating...</div>
-        </div>
+        </section>
     </div>
 
     <script>
-        let isLoginMode = true;
-
-        function toggleForm() {
-            const loginForm = document.getElementById('loginForm');
-            const signupForm = document.getElementById('signupForm');
-            const toggleText = document.getElementById('toggleText');
-            const toggleLink = document.getElementById('toggleLink');
-            
-            if (isLoginMode) {
-                loginForm.style.display = 'none';
-                signupForm.style.display = 'block';
-                toggleText.textContent = 'Already have an account?';
-                toggleLink.textContent = 'Login';
-                document.querySelector('h1').textContent = 'Create Account';
-                isLoginMode = false;
+        function applyTheme(theme) {
+            document.documentElement.setAttribute('data-theme', theme);
+            localStorage.setItem('sitepulse_theme', theme);
+            const icon = document.getElementById('themeIcon');
+            const label = document.getElementById('themeLabel');
+            if (theme === 'light') {
+                icon.textContent = '🌙';
+                label.textContent = 'Dark';
             } else {
-                loginForm.style.display = 'block';
-                signupForm.style.display = 'none';
-                toggleText.textContent = "Don't have an account?";
-                toggleLink.textContent = 'Sign up';
-                document.querySelector('h1').textContent = 'AI Deployment Monitor';
-                isLoginMode = true;
+                icon.textContent = '☀️';
+                label.textContent = 'Light';
             }
-            
-            document.getElementById('message').innerHTML = '';
         }
 
-        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute('data-theme') || 'dark';
+            applyTheme(current === 'dark' ? 'light' : 'dark');
+        }
+
+        // Initialize theme
+        applyTheme(localStorage.getItem('sitepulse_theme') || 'dark');
+
+        // Redirect immediately if already authenticated
+        (async function checkExistingSession() {
+            const token = localStorage.getItem('authToken');
+            if (!token || token === 'demo-token') return;
+            try {
+                const res = await fetch('/status', { headers: { 'Authorization': `Bearer ${token}` } });
+                if (res.ok) {
+                    window.location.href = '/dashboard';
+                } else {
+                    localStorage.removeItem('authToken');
+                }
+            } catch (_) {}
+        })();
+
+        function clearErrors() {
+            document.querySelectorAll('.field-error').forEach(el => el.classList.remove('visible'));
+            document.querySelectorAll('.form-input').forEach(el => el.classList.remove('invalid'));
+            const banner = document.getElementById('feedbackBanner');
+            banner.className = 'feedback-banner';
+            banner.textContent = '';
+        }
+
+        function showFieldError(inputId, errId) {
+            document.getElementById(inputId).classList.add('invalid');
+            document.getElementById(errId).classList.add('visible');
+        }
+
+        function showBanner(type, message) {
+            const banner = document.getElementById('feedbackBanner');
+            banner.className = `feedback-banner ${type}`;
+            banner.textContent = message;
+        }
+
+        function switchTab(mode) {
+            clearErrors();
+            const isLogin = mode === 'login';
+            document.getElementById('loginForm').style.display = isLogin ? 'block' : 'none';
+            document.getElementById('signupForm').style.display = isLogin ? 'none' : 'block';
+            document.getElementById('loginTab').classList.toggle('active', isLogin);
+            document.getElementById('signupTab').classList.toggle('active', !isLogin);
+            document.getElementById('authTitle').textContent = isLogin ? 'Welcome back' : 'Create your account';
+            document.getElementById('authSubtitle').textContent = isLogin
+                ? 'Sign in to your SitePulse AI workspace'
+                : 'Start monitoring endpoints in under 30 seconds';
+        }
+
+        function fillDemo() {
+            switchTab('login');
+            document.getElementById('loginUsername').value = 'admin';
+            document.getElementById('loginPassword').value = 'admin123';
+            document.getElementById('loginUsername').focus();
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async function (e) {
             e.preventDefault();
-            
-            const username = document.getElementById('loginUsername').value;
+            clearErrors();
+
+            const username = document.getElementById('loginUsername').value.trim();
             const password = document.getElementById('loginPassword').value;
-            const messageDiv = document.getElementById('message');
-            const loading = document.getElementById('loading');
-            
-            loading.style.display = 'block';
-            
+            let valid = true;
+
+            if (!username) {
+                showFieldError('loginUsername', 'loginUsernameErr');
+                valid = false;
+            }
+            if (!password) {
+                showFieldError('loginPassword', 'loginPasswordErr');
+                valid = false;
+            }
+            if (!valid) return;
+
+            const btn = document.getElementById('loginSubmit');
+            btn.disabled = true;
+            btn.classList.add('loading');
+
             try {
                 const response = await fetch('/auth/login', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ username, password })
                 });
-                
                 const result = await response.json();
-                
-                if (response.ok) {
+
+                if (response.ok && result.access_token) {
                     localStorage.setItem('authToken', result.access_token);
-                    localStorage.setItem('username', username);
-                    messageDiv.innerHTML = '<div class="message success">✅ Login successful! Redirecting to dashboard...</div>';
-                    
-                    setTimeout(() => {
-                        window.location.href = '/dashboard';
-                    }, 1500);
+                    localStorage.setItem('username', result.username || username);
+                    showBanner('success', 'Signed in successfully. Redirecting to workspace...');
+                    setTimeout(() => { window.location.href = '/dashboard'; }, 550);
                 } else {
-                    messageDiv.innerHTML = `<div class="message error">❌ ${result.error}</div>`;
+                    showBanner('error', result.error || 'Invalid username or password');
                 }
             } catch (error) {
-                messageDiv.innerHTML = `<div class="message error">❌ Login failed: ${error.message}</div>`;
+                showBanner('error', `Network error: ${error.message}`);
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('loading');
             }
-            
-            loading.style.display = 'none';
         });
 
-        document.getElementById('signupForm').addEventListener('submit', async function(e) {
+        document.getElementById('signupForm').addEventListener('submit', async function (e) {
             e.preventDefault();
-            
-            const username = document.getElementById('signupUsername').value;
-            const email = document.getElementById('signupEmail').value;
+            clearErrors();
+
+            const username = document.getElementById('signupUsername').value.trim();
+            const email = document.getElementById('signupEmail').value.trim();
             const password = document.getElementById('signupPassword').value;
             const confirmPassword = document.getElementById('confirmPassword').value;
-            const messageDiv = document.getElementById('message');
-            const loading = document.getElementById('loading');
-            
-            if (password !== confirmPassword) {
-                messageDiv.innerHTML = '<div class="message error">❌ Passwords do not match</div>';
-                return;
+
+            let valid = true;
+            if (username.length < 3) {
+                showFieldError('signupUsername', 'signupUsernameErr');
+                valid = false;
             }
-            
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                showFieldError('signupEmail', 'signupEmailErr');
+                valid = false;
+            }
             if (password.length < 6) {
-                messageDiv.innerHTML = '<div class="message error">❌ Password must be at least 6 characters</div>';
-                return;
+                showFieldError('signupPassword', 'signupPasswordErr');
+                valid = false;
             }
-            
-            loading.style.display = 'block';
-            
+            if (password !== confirmPassword) {
+                showFieldError('confirmPassword', 'confirmPasswordErr');
+                valid = false;
+            }
+            if (!valid) return;
+
+            const btn = document.getElementById('signupSubmit');
+            btn.disabled = true;
+            btn.classList.add('loading');
+
             try {
                 const response = await fetch('/auth/signup', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ username, email, password })
                 });
-                
                 const result = await response.json();
-                
+
                 if (response.ok) {
-                    messageDiv.innerHTML = '<div class="message success">✅ Account created successfully! Please login.</div>';
+                    showBanner('success', 'Account created! You can now sign in.');
                     setTimeout(() => {
-                        toggleForm();
-                    }, 2000);
+                        switchTab('login');
+                        document.getElementById('loginUsername').value = username;
+                        document.getElementById('loginPassword').focus();
+                    }, 900);
                 } else {
-                    messageDiv.innerHTML = `<div class="message error">❌ ${result.error}</div>`;
+                    showBanner('error', result.error || 'Signup failed');
                 }
             } catch (error) {
-                messageDiv.innerHTML = `<div class="message error">❌ Signup failed: ${error.message}</div>`;
+                showBanner('error', `Network error: ${error.message}`);
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('loading');
             }
-            
-            loading.style.display = 'none';
         });
-
-        // Auto-focus on username field
-        document.getElementById('loginUsername').focus();
     </script>
 </body>
 </html>

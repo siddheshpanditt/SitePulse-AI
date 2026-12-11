@@ -9,7 +9,8 @@ from collections import deque
 
 class ProductionLogger:
     def __init__(self, log_dir='logs'):
-        self.log_dir = log_dir
+        data_dir = os.environ.get('DATA_DIR', '').strip()
+        self.log_dir = os.path.join(data_dir, log_dir) if data_dir else log_dir
         self.ensure_log_directory()
         self.setup_loggers()
         self.audit_trail = deque(maxlen=10000)

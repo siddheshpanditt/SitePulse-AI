@@ -1,9 +1,23 @@
-from flask import Flask, jsonify, request, send_from_directory
+import os
+import sys
+
+# Ensure backend directory is on sys.path whether run from root or backend/
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
+
+from flask import Flask, jsonify, render_template, request, send_from_directory
 from flask_cors import CORS
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required
 from flask_socketio import SocketIO, emit
+from werkzeug.middleware.proxy_fix import ProxyFix
 import requests
-import os
 import logging
 import json
 import time
@@ -47,6 +61,11 @@ try:
     from mongodb_client import mongodb_client
 except ImportError:
     class DummyMongoClient:
+        def is_configured(self): return False
+        def is_connected(self): return False
+        def connect(self): return False
+        def get_storage_status(self):
+            return {'mode': 'local_json', 'label': 'Local Fallback', 'configured': False, 'connected': False}
         def insert_action(self, *args): pass
         def get_daily_reports(self): return []
         def get_daily_report_by_id(self, id): return None
@@ -54,6 +73,21 @@ except ImportError:
         def insert_weekly_report(self, *args): pass
         def get_weekly_reports(self): return []
     mongodb_client = DummyMongoClient()
+
+try:
+    from incident_store import incident_store
+except ImportError:
+    class DummyIncidentStore:
+        def record_incident(self, *args, **kwargs): return {}
+        def resolve_source_incidents(self, *args, **kwargs): pass
+        def resolve_incident(self, *args, **kwargs): return False
+        def get_incidents(self, limit=100): return []
+        def save_daily_report(self, *args, **kwargs): return {}
+        def save_weekly_report(self, *args, **kwargs): return {}
+        def get_daily_reports(self): return []
+        def get_daily_report_by_id(self, id): return None
+        def get_weekly_reports(self): return []
+    incident_store = DummyIncidentStore()
 
 try:
     from local_auth import local_auth
@@ -159,16 +193,34 @@ except ImportError:
         def get_recent_security_events(self, limit): return []
     production_logger = DummyProductionLogger()
 
-app = Flask(__name__)
-app.config['JWT_SECRET_KEY'] = os.environ.get('JWT_SECRET_KEY', 'dev-secret-key')
-app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=24)
-
-CORS(app, origins="*")
-jwt = JWTManager(app)
-socketio = SocketIO(app, cors_allowed_origins="*")
-
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+app = Flask(__name__, static_folder='../static', template_folder='../templates')
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
+jwt_secret = os.environ.get('JWT_SECRET_KEY') or os.environ.get('JWT_SECRET') or 'dev-secret-key-change-in-production'
+if jwt_secret == 'dev-secret-key-change-in-production':
+    logger.warning("JWT_SECRET_KEY not set; using default development secret key.")
+
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or jwt_secret
+app.config['JWT_SECRET_KEY'] = jwt_secret
+app.config['JWT_ACCESS_TOKEN_EXPIRES'] = timedelta(hours=24)
+
+raw_cors_origins = os.environ.get('CORS_ORIGINS', '*').strip()
+cors_origins = '*' if raw_cors_origins == '*' else [o.strip() for o in raw_cors_origins.split(',') if o.strip()]
+
+CORS(app, origins=cors_origins)
+jwt = JWTManager(app)
+
+async_mode = os.environ.get('SOCKETIO_ASYNC_MODE') or None
+socketio = SocketIO(
+    app,
+    cors_allowed_origins=cors_origins,
+    async_mode=async_mode,
+    ping_timeout=60,
+    ping_interval=25,
+)
 
 # Configuration
 DEPLOYMENT_URL = os.environ.get('DEPLOYMENT_URL', 'https://google.com')
@@ -216,8 +268,54 @@ last_fix_time = 0
 FIX_COOLDOWN = 300
 
 def init_db():
-    # MongoDB initialization is handled in mongodb_client
+    if hasattr(mongodb_client, 'connect'):
+        mongodb_client.connect()
+    if hasattr(url_monitor, 'sync_from_db'):
+        url_monitor.sync_from_db()
     deposit_monitor.init_db()
+
+
+def _handle_monitor_transition(check_result):
+    """Create or resolve incidents when a monitored URL changes state."""
+    if not check_result:
+        return
+    url = check_result.get('url')
+    curr = check_result.get('status')
+    prev = check_result.get('previous_status')
+    if not url or not curr or prev == curr:
+        return
+
+    if curr == 'down':
+        err = check_result.get('error') or f"HTTP {check_result.get('status_code', 0)}"
+        incident = incident_store.record_incident(
+            title=f"Monitor Down: {url}",
+            message=f"{url} became unreachable ({err})",
+            severity='critical',
+            source=url,
+            status='open',
+            metadata={'status_code': check_result.get('status_code', 0), 'response_time': check_result.get('response_time', 0)},
+        )
+        if intelligent_alerting.should_send_alert('monitor_down', f'{url} is down', 'critical'):
+            notification_service.notify_server_down(url)
+        add_real_time_log(socketio, metrics_data, f"Incident opened: {url} is DOWN ({err})", 'error')
+        socketio.emit('incident_update', incident)
+    elif curr == 'degraded' and prev != 'down':
+        incident = incident_store.record_incident(
+            title=f"Performance Degraded: {url}",
+            message=f"{url} responded with {check_result.get('status_code')} in {check_result.get('response_time')}ms",
+            severity='warning',
+            source=url,
+            status='open',
+            metadata={'status_code': check_result.get('status_code', 0), 'response_time': check_result.get('response_time', 0)},
+        )
+        add_real_time_log(socketio, metrics_data, f"Degraded response on {url} ({check_result.get('response_time')}ms)", 'warning')
+        socketio.emit('incident_update', incident)
+    elif curr == 'operational' and prev in ('down', 'degraded'):
+        incident_store.resolve_source_incidents(url)
+        if prev == 'down' and intelligent_alerting.should_send_alert('monitor_recovered', f'{url} recovered', 'low'):
+            notification_service.notify_server_recovered(url)
+        add_real_time_log(socketio, metrics_data, f"Monitor recovered: {url} is Operational", 'success')
+        socketio.emit('incident_update', {'source': url, 'status': 'resolved'})
 
 def check_alerts():
     global metrics_data
@@ -288,13 +386,21 @@ def check_deployment_health():
     
     # Check for server state changes and send notifications with intelligent alerting
     if not is_online and not metrics_data['server_was_down']:
-        # Server just went down - use intelligent alerting
+        incident = incident_store.record_incident(
+            title=f"Primary Target Down: {DEPLOYMENT_URL}",
+            message=f"Primary deployment target {DEPLOYMENT_URL} failed health check",
+            severity='critical',
+            source=DEPLOYMENT_URL,
+            status='open',
+        )
+        socketio.emit('incident_update', incident)
         if intelligent_alerting.should_send_alert('server_down', f'Server {DEPLOYMENT_URL} is down', 'critical'):
             notification_service.notify_server_down(DEPLOYMENT_URL)
             log_action('alert', 'sent', 'Server down notification sent')
         metrics_data['server_was_down'] = True
     elif is_online and metrics_data['server_was_down']:
-        # Server recovered
+        incident_store.resolve_source_incidents(DEPLOYMENT_URL)
+        socketio.emit('incident_update', {'source': DEPLOYMENT_URL, 'status': 'resolved'})
         if intelligent_alerting.should_send_alert('server_recovered', f'Server {DEPLOYMENT_URL} recovered', 'low'):
             notification_service.notify_server_recovered(DEPLOYMENT_URL)
             log_action('alert', 'sent', 'Server recovery notification sent')
@@ -357,16 +463,15 @@ def check_deployment_health():
     # Auto-healing based on predictions and current state
     if prediction['probability'] > 0.7:
         logger.warning(f"High failure probability detected: {prediction['probability']}")
-        # Trigger proactive healing
-        threading.Thread(target=_proactive_healing, args=(metrics_data,), daemon=True).start()
-    
+        socketio.start_background_task(_proactive_healing, metrics_data)
+
     # Check for immediate issues requiring healing
     if cpu_usage > 90:
-        threading.Thread(target=enhanced_self_healing.auto_heal, args=('cpu_overload', {'cpu': cpu_usage}), daemon=True).start()
+        socketio.start_background_task(enhanced_self_healing.auto_heal, 'cpu_overload', {'cpu': cpu_usage})
     if memory.percent > 95:
-        threading.Thread(target=enhanced_self_healing.auto_heal, args=('memory_pressure', {'memory': memory.percent}), daemon=True).start()
+        socketio.start_background_task(enhanced_self_healing.auto_heal, 'memory_pressure', {'memory': memory.percent})
     if not is_online:
-        threading.Thread(target=enhanced_self_healing.auto_heal, args=('service_unresponsive', {'url': DEPLOYMENT_URL}), daemon=True).start()
+        socketio.start_background_task(enhanced_self_healing.auto_heal, 'service_unresponsive', {'url': DEPLOYMENT_URL})
     
     # Log real metrics for debugging
     logger.info(f"Real metrics - CPU: {cpu_usage}%, Memory: {memory.percent}%, Disk: {disk.percent}%")
@@ -582,28 +687,35 @@ def log_action(action_type, status, message, user='system'):
         except:
             pass  # Silent fallback failure
 
-def generate_daily_report():
+def generate_daily_report(force=False):
     try:
         today = datetime.now().strftime('%Y-%m-%d')
-        
+
         daily_history = [
             h for h in metrics_data['uptime_history']
             if datetime.fromisoformat(h['timestamp']).date() == datetime.now().date()
         ]
-        
-        if not daily_history:
-            return
-        
-        uptime_pct = (sum(1 for h in daily_history if h['online']) / len(daily_history)) * 100
-        avg_latency = sum(h['latency'] for h in daily_history) / len(daily_history)
-        incidents = sum(1 for h in daily_history if not h['online'])
-        
+
+        if not daily_history and not force:
+            return None
+
+        if daily_history:
+            uptime_pct = (sum(1 for h in daily_history if h['online']) / len(daily_history)) * 100
+            avg_latency = sum(h['latency'] for h in daily_history) / len(daily_history)
+            incidents_count = sum(1 for h in daily_history if not h['online'])
+        else:
+            summary = url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {}
+            uptime_pct = summary.get('overall_uptime', metrics_data.get('uptime_percentage', 100.0))
+            avg_latency = summary.get('avg_response_time', metrics_data.get('latency', 0))
+            incidents_count = summary.get('down', 0)
+
         report_data = {
             'date': today,
             'uptime_percentage': round(uptime_pct, 2),
             'avg_latency': round(avg_latency, 2),
-            'incidents': incidents,
+            'incidents': incidents_count,
             'total_checks': len(daily_history),
+            'monitors_summary': url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {},
             'metrics_summary': {
                 'avg_cpu': metrics_data['cpu_usage'],
                 'avg_memory': metrics_data['memory_usage'],
@@ -611,40 +723,38 @@ def generate_daily_report():
                 'avg_network_speed': metrics_data['network_speed']
             }
         }
-        
-        mongodb_client.insert_daily_report(today, uptime_pct, avg_latency, incidents, report_data)
+
+        saved = incident_store.save_daily_report(today, uptime_pct, avg_latency, incidents_count, report_data)
         logger.info(f"Daily report generated for {today}")
-        
+        return saved
+
     except Exception as e:
         logger.error(f"Failed to generate daily report: {e}")
+        return None
 
 def generate_weekly_report():
     """Generate and send weekly report"""
     try:
-        # Calculate week boundaries
         today = datetime.now()
         week_start = today - timedelta(days=today.weekday())
         week_end = week_start + timedelta(days=6)
-        
-        # Get weekly data
+
         weekly_history = [
             h for h in metrics_data['uptime_history']
             if week_start <= datetime.fromisoformat(h['timestamp']) <= week_end
         ]
-        
+
         if not weekly_history:
-            return
-        
-        # Calculate metrics
+            return None
+
         uptime_pct = (sum(1 for h in weekly_history if h['online']) / len(weekly_history)) * 100
         avg_latency = sum(h['latency'] for h in weekly_history) / len(weekly_history)
         total_incidents = sum(1 for h in weekly_history if not h['online'])
-        
-        # Get transaction data
+
         transactions = deposit_monitor.get_transaction_history(days=7)
         auto_fixes = len([t for t in transactions if t['type'] == 'redeploy'])
         weekly_spend = sum(abs(t['amount']) for t in transactions if t['amount'] < 0)
-        
+
         report_data = {
             'week_start': week_start.strftime('%Y-%m-%d'),
             'week_end': week_end.strftime('%Y-%m-%d'),
@@ -658,54 +768,74 @@ def generate_weekly_report():
             'current_balance': metrics_data.get('current_balance', 0),
             'weekly_spend': weekly_spend
         }
-        
-        # Save to database
-        mongodb_client.insert_weekly_report(
-            report_data['week_start'], 
-            report_data['week_end'], 
+
+        saved = incident_store.save_weekly_report(
+            report_data['week_start'],
+            report_data['week_end'],
             report_data
         )
-        
-        # Send notification
+
         notification_service.send_weekly_report(report_data)
-        logger.info(f"Weekly report generated and sent")
-        
+        logger.info("Weekly report generated and sent")
+        return saved
+
     except Exception as e:
         logger.error(f"Failed to generate weekly report: {e}")
+        return None
 
 def monitoring_loop():
     while True:
-        check_deployment_health()
-        
-        # Calculate health score
-        metrics_data['deployment_health_score'] = calculate_health_score(metrics_data)
-        
-        # Add real-time log
-        add_real_time_log(socketio, metrics_data, f"Health check completed - Score: {metrics_data['deployment_health_score']}/100")
-        
-        # Emit real-time updates to connected clients
-        socketio.emit('metrics_update', {
-            'status': metrics_data['status'],
-            'cpu': metrics_data['cpu_usage'],
-            'memory': metrics_data['memory_usage'],
-            'latency': metrics_data['latency'],
-            'health_score': metrics_data['deployment_health_score'],
-            'timestamp': datetime.now().isoformat()
-        })
-        
-        # Daily report at midnight
-        if datetime.now().hour == 0 and datetime.now().minute == 0:
-            generate_daily_report()
-            add_real_time_log(socketio, metrics_data, "Daily report generated", 'info')
-        
-        # Weekly report on Monday at 9 AM
-        if (datetime.now().weekday() == 0 and 
-            datetime.now().hour == 9 and 
-            datetime.now().minute == 0):
-            generate_weekly_report()
-            add_real_time_log(socketio, metrics_data, "Weekly report generated and emailed", 'info')
-        
-        time.sleep(3)  # Faster refresh for real-time feel
+        try:
+            check_deployment_health()
+
+            # Check monitored URLs whose interval has elapsed
+            if hasattr(url_monitor, 'check_due_monitors'):
+                due_results = url_monitor.check_due_monitors()
+                for res in due_results:
+                    _handle_monitor_transition(res)
+                if due_results:
+                    socketio.emit('monitors_update', {
+                        'monitors': url_monitor.get_monitored_urls(),
+                        'summary': url_monitor.get_summary(),
+                    })
+
+            # Calculate health score
+            metrics_data['deployment_health_score'] = calculate_health_score(metrics_data)
+
+            # Add real-time log
+            add_real_time_log(socketio, metrics_data, f"Health check completed - Score: {metrics_data['deployment_health_score']}/100")
+
+            # Emit real-time updates to connected clients
+            socketio.emit('metrics_update', {
+                'status': metrics_data['status'],
+                'cpu': metrics_data['cpu_usage'],
+                'memory': metrics_data['memory_usage'],
+                'disk': metrics_data['disk_usage'],
+                'network_speed': metrics_data['network_speed'],
+                'active_connections': metrics_data['active_connections'],
+                'latency': metrics_data['latency'],
+                'uptime': metrics_data['uptime_percentage'],
+                'health_score': metrics_data['deployment_health_score'],
+                'monitors_summary': url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {},
+                'storage': mongodb_client.get_storage_status() if hasattr(mongodb_client, 'get_storage_status') else {},
+                'timestamp': datetime.now().isoformat()
+            })
+
+            # Daily report at midnight
+            if datetime.now().hour == 0 and datetime.now().minute == 0:
+                generate_daily_report()
+                add_real_time_log(socketio, metrics_data, "Daily report generated", 'info')
+
+            # Weekly report on Monday at 9 AM
+            if (datetime.now().weekday() == 0 and
+                datetime.now().hour == 9 and
+                datetime.now().minute == 0):
+                generate_weekly_report()
+                add_real_time_log(socketio, metrics_data, "Weekly report generated and emailed", 'info')
+        except Exception as e:
+            logger.error(f"Monitoring loop error: {e}")
+
+        socketio.sleep(3)
 
 # API Routes
 @app.route('/auth/signup', methods=['POST'])
@@ -794,6 +924,7 @@ def get_status():
         'status': metrics_data['status'],
         'uptime': metrics_data['uptime_percentage'],
         'latency': metrics_data['latency'],
+        'health_score': metrics_data.get('deployment_health_score', 100),
         'metrics': {
             'cpu': metrics_data['cpu_usage'],
             'memory': metrics_data['memory_usage'],
@@ -807,10 +938,15 @@ def get_status():
             'runway_days': deposit_monitor.estimate_runway(),
             'last_balance_check': metrics_data.get('last_balance_check')
         },
+        'storage': mongodb_client.get_storage_status() if hasattr(mongodb_client, 'get_storage_status') else {},
+        'monitors_summary': url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {},
+        'failure_prediction': metrics_data.get('failure_prediction', {}),
+        'proactive_suggestions': metrics_data.get('proactive_suggestions', []),
+        'real_time_logs': metrics_data['real_time_logs'][-50:],
         'logs_summary': metrics_data['logs_summary'],
         'last_checked': metrics_data['last_checked'],
-        'history': metrics_data['uptime_history'][-20:],
-        'alerts': metrics_data['alerts'][-10:]
+        'history': metrics_data['uptime_history'][-30:],
+        'alerts': metrics_data['alerts'][-15:]
     })
 
 @app.route('/alerts', methods=['GET'])
@@ -825,11 +961,12 @@ def get_alerts():
 @jwt_required()
 def get_system_info():
     try:
+        import platform
         boot_time = datetime.fromtimestamp(psutil.boot_time())
         return jsonify({
-            'hostname': os.uname().nodename,
-            'platform': os.uname().system,
-            'architecture': os.uname().machine,
+            'hostname': platform.node(),
+            'platform': platform.system(),
+            'architecture': platform.machine(),
             'boot_time': boot_time.isoformat(),
             'uptime_seconds': int(time.time() - psutil.boot_time()),
             'cpu_count': psutil.cpu_count(),
@@ -857,9 +994,13 @@ def fix_deployment():
         status = 'success' if success else 'failed'
         
         log_action('redeploy', status, message)
-        
+        add_real_time_log(socketio, metrics_data, message, 'success' if success else 'warning')
+
         if success:
-            threading.Timer(10.0, check_deployment_health).start()
+            def _delayed_check():
+                socketio.sleep(5)
+                check_deployment_health()
+            socketio.start_background_task(_delayed_check)
         
         return jsonify({
             'message': message,
@@ -877,32 +1018,35 @@ def fix_deployment():
 @jwt_required()
 def list_reports():
     try:
-        reports = mongodb_client.get_daily_reports()
-        
-        return jsonify([{
-            'id': str(r['_id']),
-            'date': r['date'],
-            'uptime_percentage': r['uptime_percentage'],
-            'avg_latency': r['avg_latency'],
-            'incidents': r['incidents'],
-            'created_at': r['created_at'].isoformat()
-        } for r in reports])
-        
+        reports = incident_store.get_daily_reports()
+        return jsonify(reports)
     except Exception as e:
         logger.error(f"Failed to list reports: {e}")
         return jsonify({'error': 'Failed to fetch reports'}), 500
+
+
+@app.route('/reports/generate', methods=['POST'])
+@jwt_required()
+def create_daily_report():
+    try:
+        report = generate_daily_report(force=True)
+        if not report:
+            return jsonify({'error': 'Could not generate report'}), 500
+        add_real_time_log(socketio, metrics_data, f"Daily report generated for {report.get('date')}", 'success')
+        return jsonify({'success': True, 'report': report})
+    except Exception as e:
+        logger.error(f"Failed to generate report: {e}")
+        return jsonify({'error': 'Failed to generate report'}), 500
+
 
 @app.route('/reports/<report_id>', methods=['GET'])
 @jwt_required()
 def get_report(report_id):
     try:
-        report = mongodb_client.get_daily_report_by_id(report_id)
-        
+        report = incident_store.get_daily_report_by_id(report_id)
         if not report:
             return jsonify({'error': 'Report not found'}), 404
-        
-        return jsonify(report['report_data'])
-        
+        return jsonify(report)
     except Exception as e:
         logger.error(f"Failed to get report: {e}")
         return jsonify({'error': 'Failed to fetch report'}), 500
@@ -932,19 +1076,45 @@ def get_financial_data():
 @jwt_required()
 def get_weekly_reports():
     try:
-        reports = mongodb_client.get_weekly_reports()
-        
-        return jsonify([{
-            'id': str(r['_id']),
-            'week_start': r['week_start'],
-            'week_end': r['week_end'],
-            'report_data': r['report_data'],
-            'created_at': r['created_at'].isoformat()
-        } for r in reports])
-        
+        return jsonify(incident_store.get_weekly_reports())
     except Exception as e:
         logger.error(f"Failed to get weekly reports: {e}")
         return jsonify({'error': 'Failed to fetch weekly reports'}), 500
+
+
+@app.route('/incidents', methods=['GET'])
+@jwt_required()
+def get_incidents():
+    try:
+        incidents = incident_store.get_incidents(limit=100)
+        open_count = sum(1 for i in incidents if i.get('status') != 'resolved')
+        resolved_count = sum(1 for i in incidents if i.get('status') == 'resolved')
+        return jsonify({
+            'incidents': incidents,
+            'summary': {
+                'total': len(incidents),
+                'open': open_count,
+                'resolved': resolved_count,
+            }
+        })
+    except Exception as e:
+        logger.error(f"Failed to get incidents: {e}")
+        return jsonify({'error': 'Failed to fetch incidents'}), 500
+
+
+@app.route('/incidents/<incident_id>/resolve', methods=['POST'])
+@jwt_required()
+def resolve_incident(incident_id):
+    try:
+        resolved = incident_store.resolve_incident(incident_id)
+        if not resolved:
+            return jsonify({'error': 'Incident not found'}), 404
+        add_real_time_log(socketio, metrics_data, f"Incident {incident_id} marked resolved", 'success')
+        socketio.emit('incident_update', {'id': incident_id, 'status': 'resolved'})
+        return jsonify({'success': True, 'message': 'Incident resolved'})
+    except Exception as e:
+        logger.error(f"Failed to resolve incident: {e}")
+        return jsonify({'error': 'Failed to resolve incident'}), 500
 
 @app.route('/advanced-metrics', methods=['GET'])
 @jwt_required()
@@ -971,23 +1141,56 @@ def send_test_notification():
 @jwt_required()
 def add_monitored_url():
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         url = data.get('url')
-        
+        name = data.get('name')
+        check_interval = data.get('check_interval', 60)
+
         if not url:
-            return jsonify({'error': 'URL is required'}), 400
-        
-        result = url_monitor.add_url(url)
-        
+            return jsonify({'error': 'URL is required', 'message': 'URL is required'}), 400
+
+        result = url_monitor.add_url(url, name=name, check_interval=check_interval)
+
         if result['success']:
-            add_real_time_log(socketio, metrics_data, f"Added URL monitoring: {url}", 'info')
+            add_real_time_log(socketio, metrics_data, f"Added monitor: {result['monitor']['name']} ({result['monitor']['url']})", 'info')
+            socketio.emit('monitors_update', {
+                'monitors': url_monitor.get_monitored_urls(),
+                'summary': url_monitor.get_summary(),
+            })
             return jsonify(result)
         else:
             return jsonify(result), 400
-            
+
     except Exception as e:
         logger.error(f"Failed to add URL: {e}")
-        return jsonify({'error': 'Failed to add URL'}), 500
+        return jsonify({'error': 'Failed to add URL', 'message': str(e)}), 500
+
+
+@app.route('/monitor-url', methods=['PUT'])
+@jwt_required()
+def update_monitored_url():
+    try:
+        data = request.get_json() or {}
+        old_url = data.get('old_url') or data.get('url')
+        new_url = data.get('new_url') or data.get('url')
+        name = data.get('name')
+        check_interval = data.get('check_interval')
+
+        if not old_url:
+            return jsonify({'error': 'Monitor URL is required'}), 400
+
+        result = url_monitor.update_url(old_url, new_url=new_url, name=name, check_interval=check_interval)
+        if result['success']:
+            add_real_time_log(socketio, metrics_data, f"Updated monitor: {result['monitor']['name']}", 'info')
+            socketio.emit('monitors_update', {
+                'monitors': url_monitor.get_monitored_urls(),
+                'summary': url_monitor.get_summary(),
+            })
+            return jsonify(result)
+        return jsonify(result), 404
+    except Exception as e:
+        logger.error(f"Failed to update monitor: {e}")
+        return jsonify({'error': 'Failed to update monitor'}), 500
 
 @app.route('/monitored-urls', methods=['GET'])
 @jwt_required()
@@ -1003,15 +1206,26 @@ def get_monitored_urls():
 @jwt_required()
 def check_single_url():
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         url = data.get('url')
-        
+
         if not url:
             return jsonify({'error': 'URL is required'}), 400
-        
-        result = url_monitor.check_url(url)
+
+        result = url_monitor.check_url(url, persist=True, check_ssl=True)
+        _handle_monitor_transition(result)
+        add_real_time_log(
+            socketio,
+            metrics_data,
+            f"Checked {url}: HTTP {result['status_code']} ({result['response_time']}ms)",
+            'success' if result['is_online'] else 'warning',
+        )
+        socketio.emit('monitors_update', {
+            'monitors': url_monitor.get_monitored_urls(),
+            'summary': url_monitor.get_summary(),
+        })
         return jsonify(result)
-        
+
     except Exception as e:
         logger.error(f"Failed to check URL: {e}")
         return jsonify({'error': 'Failed to check URL'}), 500
@@ -1020,19 +1234,23 @@ def check_single_url():
 @jwt_required()
 def remove_monitored_url():
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         url = data.get('url')
-        
+
         if not url:
             return jsonify({'error': 'URL is required'}), 400
-        
+
         result = url_monitor.remove_url(url)
-        
+
         if result['success']:
             add_real_time_log(socketio, metrics_data, f"Removed URL monitoring: {url}", 'info')
-        
+            socketio.emit('monitors_update', {
+                'monitors': url_monitor.get_monitored_urls(),
+                'summary': url_monitor.get_summary(),
+            })
+
         return jsonify(result)
-        
+
     except Exception as e:
         logger.error(f"Failed to remove URL: {e}")
         return jsonify({'error': 'Failed to remove URL'}), 500
@@ -1042,7 +1260,13 @@ def remove_monitored_url():
 def check_all_monitored_urls():
     try:
         results = url_monitor.check_all_urls()
+        for res in results:
+            _handle_monitor_transition(res)
         add_real_time_log(socketio, metrics_data, f"Checked {len(results)} monitored URLs", 'info')
+        socketio.emit('monitors_update', {
+            'monitors': url_monitor.get_monitored_urls(),
+            'summary': url_monitor.get_summary(),
+        })
         return jsonify(results)
     except Exception as e:
         logger.error(f"Failed to check all URLs: {e}")
@@ -1280,44 +1504,107 @@ def get_security_events():
         production_logger.log_error_with_context(e, {'operation': 'get_security_events'})
         return jsonify({'error': 'Failed to get security events'}), 500
 
+@app.route('/settings', methods=['GET'])
+@jwt_required()
+def get_settings():
+    """Return safe runtime configuration status without exposing secrets."""
+    email_user = os.environ.get('EMAIL_USER', '')
+    masked_email = (email_user[:2] + '***' + email_user[email_user.index('@'):]) if '@' in email_user else ''
+    tg_token = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+    return jsonify({
+        'deployment_url': DEPLOYMENT_URL,
+        'storage': mongodb_client.get_storage_status() if hasattr(mongodb_client, 'get_storage_status') else {},
+        'email': {
+            'enabled': bool(getattr(notification_service, 'email_enabled', False)),
+            'smtp_server': os.environ.get('SMTP_SERVER', 'smtp.gmail.com'),
+            'smtp_port': int(os.environ.get('SMTP_PORT', '587')),
+            'email_user': masked_email,
+            'admin_email': os.environ.get('ADMIN_EMAIL', ''),
+        },
+        'telegram': {
+            'enabled': bool(getattr(notification_service, 'telegram_enabled', False)),
+            'token_configured': bool(tg_token),
+            'chat_id': os.environ.get('TELEGRAM_CHAT_ID', ''),
+        }
+    })
+
+
+@app.route('/setup-telegram', methods=['POST'])
+@jwt_required()
+def setup_telegram_notifications():
+    """Configure Telegram alert credentials at runtime."""
+    try:
+        data = request.get_json() or {}
+        bot_token = (data.get('telegram_bot_token') or '').strip()
+        chat_id = (data.get('telegram_chat_id') or '').strip()
+        if not bot_token or not chat_id:
+            return jsonify({'error': 'Bot token and Chat ID are required'}), 400
+
+        os.environ['TELEGRAM_BOT_TOKEN'] = bot_token
+        os.environ['TELEGRAM_CHAT_ID'] = chat_id
+
+        global notification_service
+        try:
+            from notification_service import reinitialize_notifications
+            notification_service = reinitialize_notifications()
+        except Exception:
+            pass
+
+        sent = notification_service.send_telegram("🚀 <b>SitePulse AI</b>\nTelegram alerts connected successfully!")
+        add_real_time_log(socketio, metrics_data, "Telegram notification settings updated", 'info')
+        return jsonify({
+            'success': True,
+            'test_sent': sent,
+            'message': 'Telegram notifications configured!' + (' Test message sent.' if sent else ' (Could not deliver test message; verify token/chat ID.)')
+        })
+    except Exception as e:
+        logger.error(f"Failed to setup Telegram: {e}")
+        return jsonify({'error': f'Failed to setup Telegram: {str(e)}'}), 500
+
+
 @app.route('/setup-email', methods=['POST'])
 @jwt_required()
 def setup_email_notifications():
     """Setup email notifications"""
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         email_user = data.get('email_user')
         email_password = data.get('email_password')
         admin_email = data.get('admin_email')
-        
+        smtp_server = data.get('smtp_server')
+        smtp_port = data.get('smtp_port')
+
         if not all([email_user, email_password, admin_email]):
-            return jsonify({'error': 'All email fields are required'}), 400
-        
-        # Update environment variables
+            return jsonify({'error': 'Sender email, app password, and alert email are required'}), 400
+
         os.environ['EMAIL_USER'] = email_user
         os.environ['EMAIL_PASSWORD'] = email_password
         os.environ['ADMIN_EMAIL'] = admin_email
-        
-        # Reinitialize notification service
+        if smtp_server:
+            os.environ['SMTP_SERVER'] = smtp_server
+        if smtp_port:
+            os.environ['SMTP_PORT'] = str(smtp_port)
+
+        global notification_service
         try:
             from notification_service import reinitialize_notifications
-            reinitialize_notifications()
-        except:
+            notification_service = reinitialize_notifications()
+        except Exception:
             pass
-        
-        # Test email
+
         try:
             notification_service.send_test_email()
+            add_real_time_log(socketio, metrics_data, f"Email notifications configured for {admin_email}", 'success')
             return jsonify({
-                'success': True, 
-                'message': 'Email notifications setup successfully! Test email sent.'
+                'success': True,
+                'message': 'Email notifications configured and test email sent!'
             })
         except Exception as e:
             return jsonify({
                 'success': True,
-                'message': f'Email setup completed but test failed: {str(e)}'
+                'message': f'Email settings saved, but test email failed: {str(e)}'
             })
-        
+
     except Exception as e:
         logger.error(f"Failed to setup email: {e}")
         return jsonify({'error': f'Failed to setup email: {str(e)}'}), 500
@@ -1375,7 +1662,14 @@ def optimize_system_resources():
 
 @app.route('/health', methods=['GET'])
 def health_check():
-    return jsonify({'status': 'healthy', 'timestamp': datetime.now().isoformat()})
+    storage = mongodb_client.get_storage_status() if hasattr(mongodb_client, 'get_storage_status') else {}
+    return jsonify({
+        'status': 'healthy',
+        'service': 'SitePulse AI',
+        'storage': storage,
+        'monitors_summary': url_monitor.get_summary() if hasattr(url_monitor, 'get_summary') else {},
+        'timestamp': datetime.now().isoformat(),
+    })
 
 @app.route('/api/real-metrics', methods=['GET'])
 def get_real_metrics():
@@ -1441,63 +1735,71 @@ def serve_simple():
 
 @app.route('/basic')
 def serve_basic_frontend():
-    return send_from_directory('../frontend', 'index.html')
+    return render_template('index.html')
 
 @app.route('/<path:path>')
 def serve_static(path):
     return send_from_directory('../frontend', path)
 
-if __name__ == '__main__':
-    init_db()
-    
-    # Setup WebSocket handlers
-    setup_websocket_handlers(socketio, metrics_data)
-    
-    # Initialize real data immediately
-    check_deployment_health()
-    
-    # Start monitoring thread
-    monitoring_thread = threading.Thread(target=monitoring_loop, daemon=True)
-    monitoring_thread.start()
-    
-    # Start cleanup thread for intelligent alerting
-    def cleanup_loop():
-        while True:
-            time.sleep(3600)  # Every hour
+_services_lock = threading.Lock()
+_services_started = False
+
+# Register WebSocket handlers for both Gunicorn and direct Python execution
+setup_websocket_handlers(socketio, metrics_data)
+
+def _cleanup_loop():
+    while True:
+        socketio.sleep(3600)  # Every hour
+        try:
             intelligent_alerting.cleanup_old_data()
-    
-    cleanup_thread = threading.Thread(target=cleanup_loop, daemon=True)
-    cleanup_thread.start()
-    
-    # Wait a moment for initial data
-    time.sleep(2)
-    check_deployment_health()  # Get real data before starting server
-    
+        except Exception as e:
+            logger.warning(f"Cleanup loop error: {e}")
+
+def start_background_services():
+    """Initialize database and background monitoring tasks once per worker process."""
+    global _services_started
+    with _services_lock:
+        if _services_started:
+            return
+        _services_started = True
+
+    init_db()
+    socketio.start_background_task(monitoring_loop)
+    socketio.start_background_task(_cleanup_loop)
+
     try:
-        generate_daily_report()
-    except Exception as e:
-        logger.warning(f"Daily report generation failed: {e}")
-    
-    port = int(os.environ.get('PORT', 5000))
-    print(f"🚀 Server starting on http://localhost:{port}")
-    print(f"📊 Monitoring: {DEPLOYMENT_URL}")
-    print(f"💰 Balance monitoring: Demo mode")
-    print(f"📧 Email alerts: {'Enabled' if hasattr(notification_service, 'email_enabled') and notification_service.email_enabled else 'Disabled'}")
-    print(f"📱 Telegram alerts: {'Enabled' if hasattr(notification_service, 'telegram_enabled') and notification_service.telegram_enabled else 'Disabled'}")
-    print(f"🔄 Real-time updates: Enabled via WebSocket")
-    print(f"🔍 Advanced monitoring: Enabled")
-    print(f"📋 Production logging: Enabled")
-    print(f"🤖 AI Features: Enabled")
-    print(f"🔐 Login: admin / admin123")
-    
-    # Log application startup
-    try:
-        production_logger.log_app_event('info', 'Application started', {
-            'port': port,
+        production_logger.log_app_event('info', 'SitePulse AI background services initialized', {
             'deployment_url': DEPLOYMENT_URL,
+            'mongodb_configured': mongodb_client.is_configured() if hasattr(mongodb_client, 'is_configured') else False,
             'features': ['real_time_monitoring', 'ai_prediction', 'intelligent_alerting', 'enhanced_healing']
         })
-    except:
+    except Exception:
         pass
-    
-    socketio.run(app, host='127.0.0.1', port=port, debug=False)
+
+def _should_autostart_services():
+    if os.environ.get('DISABLE_BACKGROUND_MONITORING', '').lower() == 'true':
+        return False
+    debug_enabled = os.environ.get('FLASK_DEBUG', os.environ.get('DEBUG', 'false')).lower() == 'true'
+    if debug_enabled and os.environ.get('WERKZEUG_RUN_MAIN') != 'true':
+        return False
+    return True
+
+if _should_autostart_services():
+    start_background_services()
+
+def run_server():
+    """Run SitePulse AI server cleanly in development or standalone production mode."""
+    start_background_services()
+
+    host = os.environ.get('HOST', '0.0.0.0')
+    port = int(os.environ.get('PORT', 5000))
+    debug = os.environ.get('FLASK_DEBUG', os.environ.get('DEBUG', 'false')).lower() == 'true'
+
+    logger.info(f"SitePulse AI starting on http://{host}:{port} (debug={debug}, async_mode={socketio.async_mode})")
+    logger.info(f"Monitoring target: {DEPLOYMENT_URL}")
+    logger.info(f"Storage mode: {'MongoDB' if (hasattr(mongodb_client, 'is_configured') and mongodb_client.is_configured()) else 'Local JSON fallback'}")
+
+    socketio.run(app, host=host, port=port, debug=debug, allow_unsafe_werkzeug=True)
+
+if __name__ == '__main__':
+    run_server()

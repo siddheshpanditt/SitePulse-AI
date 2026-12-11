@@ -4,7 +4,7 @@
 
 ### 1. Fork the Repository
 ```bash
-git fork https://github.com/siddheshpanditt/universal-website-monitor.git
+git fork https://github.com/siddheshpanditt/SitePulse-AI.git
 ```
 
 ### 2. Create Feature Branch
@@ -31,9 +31,10 @@ python3 test_features.py
 
 ### Local Development
 ```bash
-git clone https://github.com/siddheshpanditt/universal-website-monitor.git
-cd universal-website-monitor
-python3 RUN.py
+git clone https://github.com/siddheshpanditt/SitePulse-AI.git
+cd SitePulse-AI
+pip install -r requirements.txt
+python3 app.py
 ```
 
 ### Code Style

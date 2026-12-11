@@ -12,7 +12,7 @@ PORT="5000"                            # Server port
 ### Optional - Database
 ```bash
 MONGODB_URI="mongodb+srv://user:pass@cluster.mongodb.net/"
-MONGODB_DATABASE="deployment_monitor"
+MONGODB_DATABASE="sitepulse_ai"
 ```
 
 ### Optional - Email Notifications

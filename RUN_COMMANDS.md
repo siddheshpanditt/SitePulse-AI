@@ -1,9 +1,9 @@
-# 🚀 Universal Website Monitor
+# 🚀 SitePulse AI
 
 ## ⚡ ONE COMMAND START
 
 ```bash
-python3 RUN.py
+pip install -r requirements.txt && python3 app.py
 ```
 
 **Access**: http://localhost:5000  
@@ -16,11 +16,11 @@ python3 RUN.py
 3. Paste any URL (google.com, github.com, etc.)
 4. Watch real-time monitoring!
 
-*All dependencies install automatically*
+*Install dependencies from `requirements.txt` before first run*
 
 ## Features
 
-✅ **Universal Website Monitor** - Monitor any website
+✅ **SitePulse AI** - Monitor any website
 ✅ **Real-time Updates** - Live status checking
 ✅ **Response Time Tracking** - Millisecond precision
 ✅ **SSL Certificate Check** - Security monitoring
@@ -50,7 +50,7 @@ export TELEGRAM_BOT_TOKEN="your-bot-token"
 export TELEGRAM_CHAT_ID="your-chat-id"
 
 # Then run
-python3 START.py
+python3 app.py
 ```
 
 ## Quick Demo URLs
@@ -76,8 +76,8 @@ This project is now ready to push to GitHub with:
 ```bash
 git init
 git add .
-git commit -m "Universal Website Monitor - AI-Powered Monitoring System"
-git remote add origin https://github.com/siddheshpanditt/universal-website-monitor.git
+git commit -m "SitePulse AI - AI-Powered Monitoring System"
+git remote add origin https://github.com/siddheshpanditt/SitePulse-AI.git
 git push -u origin main
 ```
 

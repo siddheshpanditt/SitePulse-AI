@@ -1,6 +1,4 @@
-# IITR-Hackathon
-
-# 🚀 Universal Website Monitor
+# 🚀 SitePulse AI
 
 AI-Powered Website Monitoring & Self-Healing System
 
@@ -9,7 +7,8 @@ AI-Powered Website Monitoring & Self-Healing System
 ## ⚡ Quick Start
 
 ```bash
-python3 RUN.py
+pip install -r requirements.txt
+python3 app.py
 ```
 
 **Access**: http://localhost:5000  
@@ -20,14 +19,14 @@ python3 RUN.py
 - **🤖 AI Failure Prediction** - Predict issues before they happen
 - **🔄 Auto Self-Healing** - Automatic recovery from failures  
 - **📊 Real-time Monitoring** - Live system metrics & website status
-- **🌐 Universal URL Monitor** - Monitor any website globally
+- **🌐 Global URL Monitor** - Monitor any website globally
 - **📧 Smart Notifications** - Email & Telegram alerts
 - **📱 Mobile Responsive** - Works on all devices
 - **🔐 Secure Authentication** - JWT-based login/signup
 
 ## 🎯 Demo
 
-1. Run `python3 RUN.py`
+1. Run `python3 app.py` (or `gunicorn -k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 app:app`)
 2. Open http://localhost:5000
 3. Login or create account
 4. Add websites to monitor
@@ -43,8 +42,8 @@ python3 RUN.py
 
 ## 📋 Requirements
 
-- Python 3.7+
-- Dependencies auto-install
+- Python 3.8+
+- Dependencies listed in `requirements.txt` (`pip install -r requirements.txt`)
 
 ## 🔧 Configuration (Optional)
 

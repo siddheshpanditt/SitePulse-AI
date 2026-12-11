@@ -2,7 +2,7 @@
 
 ## Overview
 
-Universal Website Monitor is built with a modular architecture supporting AI-powered monitoring and self-healing capabilities.
+SitePulse AI is built with a modular architecture supporting AI-powered monitoring and self-healing capabilities.
 
 ## Architecture Components
 

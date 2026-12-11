@@ -1,10 +1,11 @@
-# 🚀 Universal Website Monitor - Quick Start
+# 🚀 SitePulse AI - Quick Start
 
 ## ⚡ Instant Setup (Recommended)
 
 ```bash
-# Run the complete application with all features
-python3 START_MONITOR.py
+# Install dependencies and run the complete application
+pip install -r requirements.txt
+python3 app.py
 ```
 
 ## 🌐 Access the Application
@@ -65,14 +66,13 @@ cd backend
 python3 app.py
 ```
 
-### Method 2: Using the run script
+### Method 2: Production Server (Gunicorn + WebSockets)
 ```bash
-python3 run_app.py
+gunicorn -k geventwebsocket.gunicorn.workers.GeventWebSocketWorker -w 1 --bind 0.0.0.0:5000 app:app
 ```
 
 ### Method 3: Manual setup
 ```bash
-cd backend
 pip install -r requirements.txt
 export DEPLOYMENT_URL="https://your-website.com"
 python3 app.py
@@ -132,12 +132,12 @@ lsof -ti:5000 | xargs kill -9
 
 ### Missing Dependencies
 ```bash
-pip3 install Flask Flask-CORS Flask-JWT-Extended Flask-SocketIO requests psutil
+pip install -r requirements.txt
 ```
 
 ### Permission Issues
 ```bash
-chmod +x START_MONITOR.py
+chmod +x app.py
 ```
 
 ## 📱 Mobile Access

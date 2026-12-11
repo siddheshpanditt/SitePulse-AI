@@ -3,7 +3,8 @@
 ## Quick Start
 
 ```bash
-python3 RUN.py
+pip install -r requirements.txt
+python3 app.py
 ```
 
 ## Requirements
@@ -15,13 +16,14 @@ python3 RUN.py
 
 ### 1. Clone Repository
 ```bash
-git clone https://github.com/siddheshpanditt/universal-website-monitor.git
-cd universal-website-monitor
+git clone https://github.com/siddheshpanditt/SitePulse-AI.git
+cd SitePulse-AI
 ```
 
-### 2. Run Application
+### 2. Install & Run Application
 ```bash
-python3 RUN.py
+pip install -r requirements.txt
+python3 app.py
 ```
 
 ### 3. Access Dashboard
@@ -29,11 +31,11 @@ python3 RUN.py
 - Login: admin / admin123
 - Or create new account
 
-## Manual Installation
+## Manual / Backend Installation
 
 ```bash
+pip install -r requirements.txt
 cd backend
-pip install Flask Flask-CORS Flask-JWT-Extended Flask-SocketIO requests psutil
 python3 app.py
 ```
 

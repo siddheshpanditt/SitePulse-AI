@@ -1,150 +1,441 @@
-import requests
-import time
-import logging
 import json
+import logging
 import os
-from datetime import datetime
+import socket
+import ssl
+import threading
+import time
+from datetime import datetime, timezone
 from urllib.parse import urlparse
+
+import requests
+
+from mongodb_client import mongodb_client
 
 logger = logging.getLogger(__name__)
 
+
 class URLMonitor:
+    """Monitors target URLs, tracks latency/SSL expiry, and persists to MongoDB or JSON."""
+
     def __init__(self):
-        self.urls_file = 'monitored_urls.json'
+        self._lock = threading.Lock()
+        data_dir = os.environ.get("DATA_DIR", "").strip()
+        if data_dir:
+            os.makedirs(data_dir, exist_ok=True)
+            self.urls_file = os.path.join(data_dir, "monitored_urls.json")
+        else:
+            self.urls_file = "monitored_urls.json"
         self.monitored_urls = self.load_urls()
-        
+
     def load_urls(self):
-        """Load URLs from local file"""
         if os.path.exists(self.urls_file):
             try:
-                with open(self.urls_file, 'r') as f:
-                    return json.load(f)
-            except:
-                pass
+                with open(self.urls_file, "r") as f:
+                    data = json.load(f)
+                    if isinstance(data, dict):
+                        return data
+            except Exception as e:
+                logger.warning(f"Failed to load {self.urls_file}: {e}")
         return {}
-    
+
     def save_urls(self):
-        """Save URLs to local file"""
         try:
-            with open(self.urls_file, 'w') as f:
+            with open(self.urls_file, "w") as f:
                 json.dump(self.monitored_urls, f, indent=2, default=str)
         except Exception as e:
             logger.error(f"Failed to save URLs: {e}")
-        
-    def add_url(self, url, user_id="default"):
-        """Add URL to monitoring list"""
+
+    def sync_from_db(self):
+        """Sync monitors with MongoDB when connected."""
+        if not mongodb_client.is_connected():
+            return
         try:
-            # Validate URL
-            parsed = urlparse(url)
-            if not parsed.scheme:
-                url = "https://" + url
-            
-            # Test URL first
-            start_time = time.time()
-            response = requests.get(url, timeout=10)
-            response_time = (time.time() - start_time) * 1000
-            
-            url_data = {
-                'url': url,
-                'user_id': user_id,
-                'status': 'active',
-                'last_check': datetime.now().isoformat(),
-                'response_time': round(response_time, 2),
-                'status_code': response.status_code,
-                'is_online': response.status_code == 200,
-                'added_at': datetime.now().isoformat()
-            }
-            
-            # Save to local storage
-            self.monitored_urls[url] = url_data
+            db_monitors = mongodb_client.get_monitors()
+            with self._lock:
+                if db_monitors:
+                    for item in db_monitors:
+                        url = item.get("url")
+                        if url:
+                            self.monitored_urls[url] = item
+                    self.save_urls()
+                elif self.monitored_urls:
+                    for item in self.monitored_urls.values():
+                        mongodb_client.upsert_monitor(item)
+        except Exception as e:
+            logger.warning(f"Failed to sync monitors with MongoDB: {e}")
+
+    def _normalize_url(self, url):
+        url = (url or "").strip()
+        if not url:
+            return ""
+        parsed = urlparse(url)
+        if not parsed.scheme:
+            url = "https://" + url
+        return url
+
+    def _default_name(self, url):
+        parsed = urlparse(url)
+        return parsed.netloc or url
+
+    def _classify_status(self, status_code, response_time, is_reachable):
+        if not is_reachable or status_code == 0 or status_code >= 500:
+            return "down"
+        if status_code >= 400 or response_time > 2000:
+            return "degraded"
+        return "operational"
+
+    def check_ssl_expiry(self, url):
+        """Check SSL certificate expiration for HTTPS URLs."""
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or not parsed.hostname:
+            return {"valid": False, "days_remaining": None, "expires": None, "issuer": None, "error": "Not HTTPS"}
+
+        hostname = parsed.hostname
+        port = parsed.port or 443
+        try:
+            ctx = ssl.create_default_context()
+            with socket.create_connection((hostname, port), timeout=3.5) as sock:
+                with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                    cert = ssock.getpeercert()
+                    not_after = cert.get("notAfter")
+                    issuer_raw = dict(x[0] for x in cert.get("issuer", ()))
+                    issuer = issuer_raw.get("organizationName") or issuer_raw.get("commonName") or "Unknown"
+                    days_remaining = None
+                    if not_after:
+                        expires_dt = datetime.strptime(not_after, "%b %d %H:%M:%S %Y %Z").replace(tzinfo=timezone.utc)
+                        days_remaining = (expires_dt - datetime.now(timezone.utc)).days
+                    return {
+                        "valid": days_remaining is None or days_remaining >= 0,
+                        "days_remaining": days_remaining,
+                        "expires": not_after,
+                        "issuer": issuer,
+                        "error": None,
+                    }
+        except Exception as e:
+            return {"valid": False, "days_remaining": None, "expires": None, "issuer": None, "error": str(e)}
+
+    def _persist_monitor(self, monitor_data):
+        with self._lock:
+            self.monitored_urls[monitor_data["url"]] = monitor_data
             self.save_urls()
-            
-            return {'success': True, 'message': f'URL {url} added successfully'}
-            
+        if mongodb_client.is_connected():
+            try:
+                mongodb_client.upsert_monitor(monitor_data)
+            except Exception as e:
+                logger.warning(f"Failed to upsert monitor to MongoDB: {e}")
+
+    def add_url(self, url, user_id="default", name=None, check_interval=60):
+        """Add URL to monitoring list with initial health and SSL check."""
+        try:
+            url = self._normalize_url(url)
+            if not url:
+                return {"success": False, "message": "URL is required"}
+
+            parsed = urlparse(url)
+            if not parsed.netloc:
+                return {"success": False, "message": "Invalid URL format"}
+
+            try:
+                interval = max(10, min(86400, int(check_interval or 60)))
+            except (TypeError, ValueError):
+                interval = 60
+
+            friendly_name = (name or "").strip() or self._default_name(url)
+            result = self.check_url(url, persist=False, check_ssl=True)
+
+            now_iso = datetime.now(timezone.utc).isoformat()
+            check_entry = {
+                "timestamp": result["checked_at"],
+                "status": result["status"],
+                "status_code": result["status_code"],
+                "response_time": result["response_time"],
+                "is_online": result["is_online"],
+            }
+
+            url_data = {
+                "url": url,
+                "name": friendly_name,
+                "user_id": user_id,
+                "check_interval": interval,
+                "status": result["status"],
+                "last_check": result["checked_at"],
+                "response_time": result["response_time"],
+                "status_code": result["status_code"],
+                "is_online": result["is_online"],
+                "error": result.get("error"),
+                "ssl_info": result.get("ssl_info"),
+                "recent_checks": [check_entry],
+                "uptime_percentage": 100.0 if result["is_online"] else 0.0,
+                "added_at": now_iso,
+            }
+
+            self._persist_monitor(url_data)
+            if mongodb_client.is_connected():
+                try:
+                    mongodb_client.insert_check_history(url, check_entry)
+                except Exception as e:
+                    logger.warning(f"Failed to log initial check history: {e}")
+
+            return {"success": True, "message": f"Monitor {friendly_name} added", "monitor": url_data}
         except Exception as e:
-            return {'success': False, 'message': f'Failed to add URL: {str(e)}'}
-    
-    def check_url(self, url):
-        """Check single URL status"""
+            return {"success": False, "message": f"Failed to add URL: {str(e)}"}
+
+    def update_url(self, old_url, new_url=None, name=None, check_interval=None):
+        """Edit an existing monitor's name, URL, or check interval."""
+        old_url = self._normalize_url(old_url)
+        with self._lock:
+            existing = self.monitored_urls.get(old_url)
+            if not existing:
+                return {"success": False, "message": "Monitor not found"}
+            updated = dict(existing)
+
+        target_url = self._normalize_url(new_url) if new_url else old_url
+        if not urlparse(target_url).netloc:
+            return {"success": False, "message": "Invalid URL format"}
+
+        if name is not None and name.strip():
+            updated["name"] = name.strip()
+        if check_interval is not None:
+            try:
+                updated["check_interval"] = max(10, min(86400, int(check_interval)))
+            except (TypeError, ValueError):
+                pass
+
+        updated["url"] = target_url
+        with self._lock:
+            if target_url != old_url:
+                self.monitored_urls.pop(old_url, None)
+            self.monitored_urls[target_url] = updated
+            self.save_urls()
+
+        if mongodb_client.is_connected():
+            try:
+                mongodb_client.rename_or_replace_monitor(old_url, updated)
+            except Exception as e:
+                logger.warning(f"Failed to update monitor in MongoDB: {e}")
+
+        if target_url != old_url:
+            self.check_url(target_url, persist=True, check_ssl=True)
+            with self._lock:
+                updated = self.monitored_urls.get(target_url, updated)
+
+        return {"success": True, "message": "Monitor updated", "monitor": updated}
+
+    def check_url(self, url, persist=True, check_ssl=False):
+        """Check single URL status, latency, and optionally SSL expiry."""
+        url = self._normalize_url(url)
+        previous_status = None
+        with self._lock:
+            if url in self.monitored_urls:
+                previous_status = self.monitored_urls[url].get("status")
+
+        checked_at = datetime.now(timezone.utc).isoformat()
         try:
             start_time = time.time()
-            response = requests.get(url, timeout=10, allow_redirects=True)
-            response_time = (time.time() - start_time) * 1000
-            
-            return {
-                'url': url,
-                'status_code': response.status_code,
-                'response_time': round(response_time, 2),
-                'is_online': response.status_code == 200,
-                'headers': dict(response.headers),
-                'final_url': response.url,
-                'checked_at': datetime.now().isoformat()
+            response = requests.get(
+                url,
+                timeout=10,
+                allow_redirects=True,
+                headers={"User-Agent": "SitePulse-AI-Monitor/1.0"},
+            )
+            response_time = round((time.time() - start_time) * 1000, 2)
+            status = self._classify_status(response.status_code, response_time, True)
+            is_online = status != "down"
+            result = {
+                "url": url,
+                "status_code": response.status_code,
+                "response_time": response_time,
+                "status": status,
+                "is_online": is_online,
+                "error": None,
+                "final_url": response.url,
+                "checked_at": checked_at,
+                "previous_status": previous_status,
             }
-            
         except requests.exceptions.Timeout:
-            return {
-                'url': url,
-                'status_code': 0,
-                'response_time': 10000,
-                'is_online': False,
-                'error': 'Timeout',
-                'checked_at': datetime.now().isoformat()
+            result = {
+                "url": url,
+                "status_code": 0,
+                "response_time": 10000.0,
+                "status": "down",
+                "is_online": False,
+                "error": "Request timed out",
+                "checked_at": checked_at,
+                "previous_status": previous_status,
             }
         except Exception as e:
-            return {
-                'url': url,
-                'status_code': 0,
-                'response_time': 0,
-                'is_online': False,
-                'error': str(e),
-                'checked_at': datetime.now().isoformat()
+            result = {
+                "url": url,
+                "status_code": 0,
+                "response_time": 0.0,
+                "status": "down",
+                "is_online": False,
+                "error": str(e),
+                "checked_at": checked_at,
+                "previous_status": previous_status,
             }
-    
+
+        existing_ssl = None
+        with self._lock:
+            if url in self.monitored_urls:
+                existing_ssl = self.monitored_urls[url].get("ssl_info")
+
+        if check_ssl or existing_ssl is None:
+            result["ssl_info"] = self.check_ssl_expiry(url)
+        else:
+            result["ssl_info"] = existing_ssl
+
+        if persist:
+            self._record_check_result(url, result)
+
+        return result
+
+    def _record_check_result(self, url, result):
+        check_entry = {
+            "timestamp": result["checked_at"],
+            "status": result["status"],
+            "status_code": result["status_code"],
+            "response_time": result["response_time"],
+            "is_online": result["is_online"],
+        }
+
+        updated_monitor = None
+        with self._lock:
+            if url in self.monitored_urls:
+                item = dict(self.monitored_urls[url])
+                history = list(item.get("recent_checks") or [])
+                history.append(check_entry)
+                history = history[-24:]
+                online_count = sum(1 for c in history if c.get("is_online"))
+                uptime_pct = round((online_count / len(history)) * 100, 2) if history else 100.0
+
+                item.update({
+                    "last_check": result["checked_at"],
+                    "response_time": result["response_time"],
+                    "status_code": result["status_code"],
+                    "status": result["status"],
+                    "is_online": result["is_online"],
+                    "error": result.get("error"),
+                    "ssl_info": result.get("ssl_info", item.get("ssl_info")),
+                    "recent_checks": history,
+                    "uptime_percentage": uptime_pct,
+                })
+                self.monitored_urls[url] = item
+                self.save_urls()
+                updated_monitor = item
+
+        if updated_monitor and mongodb_client.is_connected():
+            try:
+                mongodb_client.upsert_monitor(updated_monitor)
+                mongodb_client.insert_check_history(url, check_entry)
+            except Exception as e:
+                logger.warning(f"Failed to persist check result to MongoDB: {e}")
+
     def get_monitored_urls(self, user_id="default"):
-        """Get all monitored URLs for user"""
         try:
-            return list(self.monitored_urls.values())
+            with self._lock:
+                items = list(self.monitored_urls.values())
+            # Normalize legacy items missing new fields
+            normalized = []
+            for item in items:
+                m = dict(item)
+                m.setdefault("name", self._default_name(m["url"]))
+                m.setdefault("check_interval", 60)
+                m.setdefault("status", "operational" if m.get("is_online", True) else "down")
+                m.setdefault("recent_checks", [])
+                m.setdefault("uptime_percentage", 100.0 if m.get("is_online", True) else 0.0)
+                normalized.append(m)
+            return normalized
         except Exception as e:
             logger.error(f"Failed to get monitored URLs: {e}")
             return []
-    
+
     def remove_url(self, url, user_id="default"):
-        """Remove URL from monitoring"""
         try:
-            if url in self.monitored_urls:
-                del self.monitored_urls[url]
-                self.save_urls()
-                return {'success': True, 'message': 'URL removed successfully'}
-            else:
-                return {'success': False, 'message': 'URL not found'}
-                
+            url = self._normalize_url(url)
+            with self._lock:
+                existed = url in self.monitored_urls
+                if existed:
+                    del self.monitored_urls[url]
+                    self.save_urls()
+
+            if mongodb_client.is_connected():
+                try:
+                    if mongodb_client.delete_monitor(url):
+                        existed = True
+                except Exception as e:
+                    logger.warning(f"Failed to delete monitor from MongoDB: {e}")
+
+            if existed:
+                return {"success": True, "message": "URL removed successfully"}
+            return {"success": False, "message": "URL not found"}
         except Exception as e:
-            return {'success': False, 'message': f'Failed to remove URL: {str(e)}'}
-    
-    def check_all_urls(self, user_id="default"):
-        """Check all monitored URLs"""
+            return {"success": False, "message": f"Failed to remove URL: {str(e)}"}
+
+    def check_all_urls(self, user_id="default", refresh_ssl=True):
         urls = self.get_monitored_urls(user_id)
         results = []
-        
         for url_data in urls:
-            result = self.check_url(url_data['url'])
-            
-            # Update local storage
-            try:
-                if url_data['url'] in self.monitored_urls:
-                    self.monitored_urls[url_data['url']].update({
-                        'last_check': datetime.now().isoformat(),
-                        'response_time': result['response_time'],
-                        'status_code': result['status_code'],
-                        'is_online': result['is_online']
-                    })
-                    self.save_urls()
-            except Exception as e:
-                logger.error(f"Failed to update URL status: {e}")
-            
-            results.append(result)
-        
+            res = self.check_url(url_data["url"], persist=True, check_ssl=refresh_ssl)
+            results.append(res)
         return results
+
+    def check_due_monitors(self):
+        """Check only monitors whose check_interval has elapsed."""
+        now = datetime.now(timezone.utc)
+        results = []
+        for url_data in self.get_monitored_urls():
+            interval = int(url_data.get("check_interval", 60) or 60)
+            last_check = url_data.get("last_check")
+            due = True
+            if last_check:
+                try:
+                    last_dt = datetime.fromisoformat(last_check.replace("Z", "+00:00"))
+                    if last_dt.tzinfo is None:
+                        last_dt = last_dt.replace(tzinfo=timezone.utc)
+                    due = (now - last_dt).total_seconds() >= interval
+                except Exception:
+                    due = True
+            if due:
+                results.append(self.check_url(url_data["url"], persist=True, check_ssl=False))
+        return results
+
+    def get_summary(self):
+        monitors = self.get_monitored_urls()
+        total = len(monitors)
+        operational = sum(1 for m in monitors if m.get("status") == "operational")
+        degraded = sum(1 for m in monitors if m.get("status") == "degraded")
+        down = sum(1 for m in monitors if m.get("status") == "down")
+
+        latencies = [float(m.get("response_time", 0)) for m in monitors if m.get("is_online") and m.get("response_time")]
+        avg_latency = round(sum(latencies) / len(latencies), 1) if latencies else 0.0
+
+        uptimes = [float(m.get("uptime_percentage", 100.0)) for m in monitors]
+        overall_uptime = round(sum(uptimes) / len(uptimes), 2) if uptimes else 100.0
+
+        ssl_expiring_soon = 0
+        soonest_ssl_days = None
+        for m in monitors:
+            ssl_info = m.get("ssl_info") or {}
+            days = ssl_info.get("days_remaining")
+            if isinstance(days, int):
+                if days <= 30:
+                    ssl_expiring_soon += 1
+                if soonest_ssl_days is None or days < soonest_ssl_days:
+                    soonest_ssl_days = days
+
+        return {
+            "total": total,
+            "operational": operational,
+            "degraded": degraded,
+            "down": down,
+            "avg_response_time": avg_latency,
+            "overall_uptime": overall_uptime,
+            "ssl_expiring_soon": ssl_expiring_soon,
+            "soonest_ssl_days": soonest_ssl_days,
+        }
+
 
 # Global instance
 url_monitor = URLMonitor()
